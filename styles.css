@@ -228,3 +228,19 @@ h2 { font-size: 43px; }
   .discipline-summary { top:146px; max-width:calc(100% - 24px); }
   .discipline-summary > div { min-width:58px; }
 }
+
+
+/* Sound controls */
+.audio-controls {
+  position:absolute; z-index:5; top:76px; right:18px; display:flex; align-items:center; gap:8px;
+  padding:7px 9px; border:1px solid rgba(255,255,255,.16); border-radius:8px;
+  background:rgba(4,15,12,.82); color:#cbd8ce; font-size:8px; font-weight:900; letter-spacing:.08em;
+}
+.audio-controls button {
+  border:0; background:transparent; color:#d9f3a5; font:inherit; cursor:pointer;
+}
+.audio-controls input { width:76px; accent-color:#c8f169; cursor:pointer; }
+@media(max-width:650px) {
+  .audio-controls { top:94px; right:10px; padding:6px 7px; gap:5px; }
+  .audio-controls input { width:58px; }
+}
