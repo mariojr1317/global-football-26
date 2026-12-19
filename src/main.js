@@ -27,6 +27,77 @@ const ui = {
   finalTeams: $("final-teams")
 };
 
+
+const matchAudio = {
+  stadium: new Audio("./assets/audio/stadium.mp3"),
+  chants: new Audio("./assets/audio/crowd-chant.mp3"),
+  goal: new Audio("./assets/audio/goal.mp3"),
+  whistle: new Audio("./assets/audio/referee-whistle.mp3"),
+  volume: 0.55,
+  muted: false,
+  started: false
+};
+matchAudio.stadium.loop = true;
+matchAudio.chants.loop = true;
+matchAudio.stadium.preload = "auto";
+matchAudio.chants.preload = "auto";
+matchAudio.goal.preload = "auto";
+matchAudio.whistle.preload = "auto";
+
+function applyAudioVolume() {
+  const factor = matchAudio.muted ? 0 : matchAudio.volume;
+  matchAudio.stadium.volume = factor * 0.48;
+  matchAudio.chants.volume = factor * 0.22;
+  matchAudio.goal.volume = factor * 0.82;
+  matchAudio.whistle.volume = factor * 0.72;
+  const muteButton = $("audio-mute");
+  if (muteButton) {
+    muteButton.textContent = matchAudio.muted ? "SONIDO: OFF" : "SONIDO: ON";
+    muteButton.setAttribute("aria-pressed", String(matchAudio.muted));
+  }
+}
+
+function startMatchAudio() {
+  applyAudioVolume();
+  matchAudio.started = true;
+  for (const track of [matchAudio.stadium, matchAudio.chants]) {
+    if (track.paused) track.play().catch(() => {});
+  }
+}
+
+function pauseMatchAudio() {
+  matchAudio.stadium.pause();
+  matchAudio.chants.pause();
+}
+
+function stopMatchAudio() {
+  pauseMatchAudio();
+  matchAudio.started = false;
+}
+
+function playMatchSound(name) {
+  const sound = matchAudio[name];
+  if (!sound || matchAudio.muted || matchAudio.volume <= 0) return;
+  sound.pause();
+  sound.currentTime = 0;
+  sound.play().catch(() => {});
+}
+
+function bindAudioControls() {
+  const volume = $("audio-volume");
+  const mute = $("audio-mute");
+  if (volume) volume.addEventListener("input", () => {
+    matchAudio.volume = Number(volume.value) / 100;
+    applyAudioVolume();
+  });
+  if (mute) mute.addEventListener("click", () => {
+    matchAudio.muted = !matchAudio.muted;
+    applyAudioVolume();
+    if (!matchAudio.muted && matchAudio.started) startMatchAudio();
+  });
+  applyAudioVolume();
+}
+
 const FIELD = { width: 68, length: 105, halfW: 34, halfL: 52.5 };
 const BALL_AIR_FRICTION = 0.998;
 const BALL_GROUND_FRICTION = 0.998;
@@ -839,6 +910,7 @@ function awardFoul(attackingTeam,fouledPlayer,x,z,offender,cardType=null) {
 }
 
 function setRestart(type,team,x,z,message,options={}) {
+  if (type !== "kickoff") playMatchSound("whistle");
   const direction=attackDirection(team);
   let spotX=clamp(x,-FIELD.halfW+0.6,FIELD.halfW-0.6);
   let spotZ=clamp(z,-FIELD.halfL+0.6,FIELD.halfL-0.6);
@@ -1914,6 +1986,7 @@ function resetKickoff() {
 }
 
 function scoreGoal(teamScored) {
+  playMatchSound("goal");
   if (teamScored === 0) homeScore++;
   else awayScore++;
   ui.homeScore.textContent = String(homeScore);
@@ -2074,6 +2147,7 @@ function updateGame(dt) {
 }
 
 function startMatch(homeOverride = null, awayOverride = null, tournamentMatch = false) {
+  startMatchAudio();
   if (tournamentMatch) {
     currentHome = homeOverride;
     currentAway = awayOverride;
@@ -2131,9 +2205,11 @@ function togglePause(force) {
   paused = typeof force === "boolean" ? force : !paused;
   ui.pause.classList.toggle("hidden", !paused);
   $("pause-button").textContent = paused ? "▶" : "Ⅱ";
+  if (paused) pauseMatchAudio(); else if (matchAudio.started) startMatchAudio();
 }
 
 function goToMenu() {
+  stopMatchAudio();
   active = false;
   paused = false;
   ended = false;
@@ -2147,6 +2223,7 @@ function goToMenu() {
 }
 
 function bindControls() {
+  bindAudioControls();
   window.addEventListener("keydown", (event) => {
     const code = event.code;
     if (["Space", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(code)) event.preventDefault();
