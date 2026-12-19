@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <meta name="theme-color" content="#07130f">
+  <meta name="description" content="GLOBAL FOOTBALL 26 — simulador de fútbol 3D independiente para navegador.">
+  <title>GLOBAL FOOTBALL 26</title>
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <main id="game-shell">
+    <canvas id="game-canvas" aria-label="Campo de fútbol 3D"></canvas>
+
+    <header class="topbar">
+      <div class="brand"><span class="brand-mark">GF</span><span>GLOBAL FOOTBALL <b>26</b></span></div>
+      <div id="scoreboard" class="scoreboard">
+        <div class="score-team"><span id="home-name">EL SALVADOR</span><strong id="home-score">0</strong></div>
+        <div class="score-middle"><span id="match-clock">00:00</span><small id="half-label">1.ª PARTE</small></div>
+        <div class="score-team away"><strong id="away-score">0</strong><span id="away-name">ARGENTINA</span></div>
+      </div>
+      <div class="top-actions">
+        <button id="pause-button" class="icon-button" type="button" aria-label="Pausar partido">Ⅱ</button>
+        <button id="menu-button" class="icon-button" type="button" aria-label="Volver al menú">⌂</button>
+      </div>
+    </header>
+
+    <section class="match-info">
+      <span class="live-dot"></span><span id="match-state">PARTIDO DE EXHIBICIÓN</span>
+      <span class="info-divider">•</span><span id="stadium-name">ESTADIO GLOBAL</span>
+    </section>
+
+    <canvas id="minimap" class="minimap" width="180" height="118" aria-label="Minimapa del campo"></canvas>
+
+    <div id="announcement" class="announcement" aria-live="polite">¡QUE COMIENCE EL PARTIDO!</div>
+
+    <section id="player-hud" class="player-hud">
+      <div class="player-number">10</div>
+      <div class="player-details"><strong id="controlled-player">JUGADOR 10</strong><span id="player-role">MEDIocampista</span></div>
+      <div class="stamina"><span>ENERGÍA</span><div><i id="stamina-bar"></i></div></div>
+    </section>
+
+    <section id="desktop-controls" class="desktop-controls">
+      <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> MOVER</span>
+      <span><kbd>SHIFT</kbd> CORRER</span>
+      <span><kbd>SPACE</kbd> DISPARAR</span>
+      <span><kbd>X</kbd> PASE</span>
+      <span><kbd>C</kbd> PASE AL HUECO</span>
+      <span><kbd>Q</kbd> CAMBIAR</span>
+      <span><kbd>E</kbd> PRESIONAR</span>
+    </section>
+
+    <section id="touch-controls" class="touch-controls" aria-label="Controles táctiles">
+      <div class="touch-pad">
+        <button type="button" data-key="KeyW" class="touch-key up">▲</button>
+        <div><button type="button" data-key="KeyA" class="touch-key">◀</button><button type="button" data-key="KeyS" class="touch-key">▼</button><button type="button" data-key="KeyD" class="touch-key">▶</button></div>
+      </div>
+      <div class="touch-actions">
+        <button type="button" data-action="shoot" class="touch-action shoot">TIRO</button>
+        <button type="button" data-action="pass" class="touch-action">PASE</button>
+        <button type="button" data-action="through" class="touch-action">HUECO</button>
+        <button type="button" data-action="switch" class="touch-action">CAMBIAR</button>
+      </div>
+    </section>
+
+    <section id="start-screen" class="screen-overlay">
+      <div class="menu-card">
+        <div class="eyebrow">SIMULADOR DE FÚTBOL 3D</div>
+        <h1>GLOBAL FOOTBALL <span>26</span></h1>
+        <p class="tagline">EL MUNDO. TU SELECCIÓN. TU PARTIDO.</p>
+        <div class="menu-divider"></div>
+        <div class="team-pickers">
+          <label>LOCAL
+            <select id="home-select">
+              <option value="El Salvador" selected>🇸🇻 El Salvador</option>
+              <option value="Argentina">🇦🇷 Argentina</option>
+              <option value="Brasil">🇧🇷 Brasil</option>
+              <option value="España">🇪🇸 España</option>
+              <option value="Francia">🇫🇷 Francia</option>
+              <option value="México">🇲🇽 México</option>
+              <option value="Estados Unidos">🇺🇸 Estados Unidos</option>
+              <option value="Canadá">🇨🇦 Canadá</option>
+              <option value="Japón">🇯🇵 Japón</option>
+              <option value="Alemania">🇩🇪 Alemania</option>
+              <option value="Portugal">🇵🇹 Portugal</option>
+              <option value="Marruecos">🇲🇦 Marruecos</option>
+            </select>
+          </label>
+          <div class="versus">VS</div>
+          <label>VISITANTE
+            <select id="away-select">
+              <option value="Argentina" selected>🇦🇷 Argentina</option>
+              <option value="El Salvador">🇸🇻 El Salvador</option>
+              <option value="Brasil">🇧🇷 Brasil</option>
+              <option value="España">🇪🇸 España</option>
+              <option value="Francia">🇫🇷 Francia</option>
+              <option value="México">🇲🇽 México</option>
+              <option value="Estados Unidos">🇺🇸 Estados Unidos</option>
+              <option value="Canadá">🇨🇦 Canadá</option>
+              <option value="Japón">🇯🇵 Japón</option>
+              <option value="Alemania">🇩🇪 Alemania</option>
+              <option value="Portugal">🇵🇹 Portugal</option>
+              <option value="Marruecos">🇲🇦 Marruecos</option>
+            </select>
+          </label>
+        </div>
+        <button id="start-button" class="primary-button" type="button">JUGAR PARTIDO <span>→</span></button>
+        <div class="menu-footer"><span>PROTOTIPO 0.1</span><span>HECHO PARA LA WEB</span></div>
+      </div>
+      <div class="menu-note">DEMO INDEPENDIENTE · SIN LICENCIAS OFICIALES</div>
+    </section>
+
+    <section id="pause-screen" class="screen-overlay hidden">
+      <div class="menu-card compact-card">
+        <div class="eyebrow">PARTIDO EN PAUSA</div>
+        <h2>PAUSA</h2>
+        <p>El partido está detenido.</p>
+        <button id="resume-button" class="primary-button" type="button">CONTINUAR <span>→</span></button>
+        <button id="restart-button" class="secondary-button" type="button">REINICIAR PARTIDO</button>
+      </div>
+    </section>
+
+    <section id="end-screen" class="screen-overlay hidden">
+      <div class="menu-card compact-card">
+        <div class="eyebrow">FINAL DEL PARTIDO</div>
+        <h2 id="final-result">0 — 0</h2>
+        <p id="final-teams">EL SALVADOR vs ARGENTINA</p>
+        <button id="play-again-button" class="primary-button" type="button">JUGAR DE NUEVO <span>→</span></button>
+        <button id="end-menu-button" class="secondary-button" type="button">MENÚ PRINCIPAL</button>
+      </div>
+    </section>
+
+    <div id="loading-message" class="loading-message">CARGANDO MOTOR 3D…</div>
+  </main>
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>
