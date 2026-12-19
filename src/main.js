@@ -842,7 +842,8 @@ function setRestart(type,team,x,z,message,options={}) {
     updatePlayerHud();
   }
   ui.state.textContent=type==="penalty"?"PENAL":type==="throw-in"?"SAQUE DE BANDA":type==="corner"?"SAQUE DE ESQUINA":type==="goal-kick"?"SAQUE DE META":"TIRO LIBRE";
-  announce(message+(team===0?" · ESPACIO: DISPARAR / X: JUGAR":""));
+  const controlsHint=type==="penalty"?" · ESPACIO: LANZAR":(type==="throw-in"||type==="corner"||type==="goal-kick")?" · X: REANUDAR":" · ESPACIO: DISPARO / X: PASE";
+  announce(message+(team===0?controlsHint:""));
 }
 
 function isOffsidePosition(attackingTeam,receiver) {
