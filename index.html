@@ -70,6 +70,11 @@
         <h1>GLOBAL FOOTBALL <span>26</span></h1>
         <p class="tagline">EL MUNDO. TU SELECCIÓN. TU PARTIDO.</p>
         <div class="menu-divider"></div>
+        <div class="mode-tabs">
+          <button id="quick-mode-button" class="mode-tab active" type="button">PARTIDO RÁPIDO</button>
+          <button id="worldcup-mode-button" class="mode-tab" type="button">MODO MUNDIAL 2026</button>
+        </div>
+        <div id="quick-match-setup">
         <div class="team-pickers">
           <label>LOCAL
             <select id="home-select">
@@ -106,9 +111,34 @@
           </label>
         </div>
         <button id="start-button" class="primary-button" type="button">JUGAR PARTIDO <span>→</span></button>
+        </div>
+        <div id="worldcup-setup" class="hidden">
+          <p class="worldcup-intro">Compite con una de las 48 selecciones clasificadas. Disputa tus partidos, avanza por los 12 grupos y lucha por la copa.</p>
+          <label class="worldcup-team-choice">ELIGE TU SELECCIÓN
+            <select id="worldcup-team-select"></select>
+          </label>
+          <div class="worldcup-format"><strong>12 GRUPOS · 32 CLASIFICADOS · ELIMINACIÓN DIRECTA</strong><span>Los dos primeros de cada grupo y los ocho mejores terceros avanzan a la ronda de 32.</span></div>
+          <button id="worldcup-start-button" class="primary-button" type="button">COMENZAR MUNDIAL <span>→</span></button>
+        </div>
         <div class="menu-footer"><span>PROTOTIPO 0.1</span><span>HECHO PARA LA WEB</span></div>
       </div>
       <div class="menu-note">DEMO INDEPENDIENTE · SIN LICENCIAS OFICIALES</div>
+    </section>
+
+    <section id="tournament-screen" class="screen-overlay hidden">
+      <div class="menu-card tournament-card">
+        <div class="eyebrow">GLOBAL FOOTBALL 26 · TORNEO INTERNACIONAL</div>
+        <div class="wc-header">
+          <h2 id="wc-stage">FASE DE GRUPOS</h2>
+          <strong id="wc-country">ARGENTINA</strong>
+        </div>
+        <p id="wc-last-result" class="wc-last-result">TU CAMINO HACIA LA COPA</p>
+        <div id="wc-content" class="wc-content"></div>
+        <div class="wc-actions">
+          <button id="wc-next-match" class="primary-button" type="button">JUGAR PARTIDO →</button>
+          <button id="wc-menu-button" class="secondary-button" type="button">MENÚ PRINCIPAL</button>
+        </div>
+      </div>
     </section>
 
     <section id="pause-screen" class="screen-overlay hidden">
