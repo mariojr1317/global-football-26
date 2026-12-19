@@ -10,7 +10,12 @@ Incluye:
 
 - Escena 3D con campo, líneas, áreas, porterías, estructura de estadio e iluminación.
 - 22 futbolistas representados con modelos geométricos originales.
-- Dos selecciones configurables desde el menú.
+- Dos selecciones configurables desde el modo Partido rápido.
+- Modo Mundial 2026 con las 48 selecciones clasificadas y los 12 grupos del sorteo final.
+- Selección de una nación para disputar sus tres partidos de grupo dentro del campo 3D; los demás encuentros se simulan.
+- Tablas de grupo con PJ, victorias, empates, derrotas, GF, GC, diferencia de goles y puntos.
+- Clasificación de los dos primeros y los ocho mejores terceros a la ronda de 32.
+- Eliminatorias de ronda de 32, octavos, cuartos, semifinales, tercer puesto y final; los empates eliminatorios se deciden por penales simulados.
 - Control de un futbolista con cámara televisiva elevada.
 - Movimiento con teclado, carrera y controles táctiles.
 - Balón con velocidad, gravedad simplificada, rebote y fricción.
@@ -55,7 +60,9 @@ Esta es una primera prueba jugable, no un simulador de fútbol terminado. Las re
 - Sustituciones, lesiones, árbitros asistentes y VAR.
 - Tácticas completas, formaciones editables y comportamiento individual avanzado.
 - Modelos humanos detallados, animaciones, público y audio de estadio.
-- Torneo completo de 48 selecciones y calendario de 104 partidos.
+- El Mundial usa los grupos oficiales, pero el emparejamiento de la ronda de 32 se genera dentro del juego y no reproduce todo el cuadro oficial partido por partido.
+- Los partidos de las otras selecciones y las tandas de penales son simulaciones automáticas, no partidos jugados en el campo 3D.
+- Los desempates de la tabla usan puntos, diferencia de goles, goles a favor y victorias; no se han incorporado todos los criterios disciplinarios y de enfrentamientos directos de un reglamento oficial.
 
 El cronómetro del prototipo comprime un partido de 90 minutos en seis minutos reales. Las reglas IFAB deberán incorporarse y probarse de forma individual antes de presentar el juego como una simulación reglamentaria completa.
 
