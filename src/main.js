@@ -311,20 +311,12 @@ function buildStadium() {
       segment.setEulerAngles(0, Math.atan2(dx, dz) * 180 / Math.PI, 0);
     }
   };
-  addOvalRing(44.2, 59.0, 2.0, 2.5, 4.4, standMaterial);
-  addOvalRing(48.2, 63.2, 4.75, 2.6, 4.4, standSeatMaterial);
-  addOvalRing(52.2, 67.5, 7.5, 2.6, 4.4, standMaterial);
-  // Dark upper fascia and roof rim create the enclosed arena silhouette.
-  addOvalRing(55.0, 70.2, 9.25, 0.55, 2.6, roofDetailMaterial);
-  addOvalRing(54.2, 69.4, 10.25, 0.3, 1.6, standSeatMaterial);
-  // Repeating outer support ribs add stadium scale without expensive geometry.
-  for (let i = 0; i < 24; i++) {
-    const angle = (i / 24) * Math.PI * 2;
-    const x = Math.cos(angle) * 55.2;
-    const z = Math.sin(angle) * 70.4;
-    const rib = addBox(x, 5.9, z, 0.55, 11.5, 0.75, roofDetailMaterial);
-    rib.setEulerAngles(0, -angle * 180 / Math.PI, 0);
-  }
+  // Stands begin farther from the touchlines and stay low so the camera
+  // never sees a wall of seats covering the pitch.
+  addOvalRing(49.0, 64.0, 1.65, 1.9, 4.0, standMaterial);
+  addOvalRing(53.0, 68.0, 3.65, 1.9, 4.0, standSeatMaterial);
+  addOvalRing(57.0, 72.0, 5.65, 1.8, 4.0, standMaterial);
+  // Open-air upper rim: no opaque roof fascia or vertical ribs in the sightline.
 
   // Goals at both ends with posts, crossbars and a simple rear net frame.
   [-1, 1].forEach((side) => {
@@ -365,19 +357,13 @@ function buildStadium() {
     }
   });
 
-  // Stadium fascia and corner lighting details.
-  addBox(-40.5, 7.05, 0, 5.9, 0.18, 119, roofDetailMaterial);
-  addBox(40.5, 7.05, 0, 5.9, 0.18, 119, roofDetailMaterial);
-  addBox(0, 7.05, -59.3, 87, 0.18, 5.2, roofDetailMaterial);
-  addBox(0, 7.05, 59.3, 87, 0.18, 5.2, roofDetailMaterial);
-
-  // Roof-mounted floodlight banks around the four main corners.
+  // Compact floodlight pylons are placed outside the camera's main sightline.
   [-1, 1].forEach((side) => {
     [-1, 1].forEach((end) => {
-      const x = side * 43;
-      const z = end * 57;
-      addBox(x, 10.8, z, 7.2, 0.38, 2.0, goalMaterial);
-      addBox(x, 11.15, z, 6.5, 0.12, 1.45, roofDetailMaterial);
+      const x = side * 62;
+      const z = end * 77;
+      addBox(x, 7.8, z, 0.45, 15.6, 0.45, roofDetailMaterial);
+      addBox(x, 15.9, z, 6.0, 0.35, 1.4, goalMaterial);
     });
   });
 }
@@ -421,7 +407,9 @@ function makePlayer(team, number, x, z, goalkeeper = false) {
     challengeCooldown: 0,
     aiTackleCooldown: 0,
     yellowCards: 0,
-    sentOff: false
+    sentOff: false,
+    injuredUntil: 0,
+    injuryLabel: ""
   };
 }
 
@@ -792,12 +780,12 @@ function buildBall() {
 }
 
 function buildScene() {
-  app.scene.ambientLight = new pc.Color(0.48, 0.53, 0.49);
+  app.scene.ambientLight = new pc.Color(0.62, 0.66, 0.61);
   const sun = new pc.Entity("sun");
   sun.addComponent("light", {
     type: "directional",
     color: new pc.Color(1, 0.96, 0.86),
-    intensity: 1.25,
+    intensity: 1.42,
     castShadows: false
   });
   app.root.addChild(sun);
@@ -820,6 +808,7 @@ function buildScene() {
   buildCrowd();
   buildPlayers();
   buildOfficials();
+  buildCoaches();
   buildBall();
 }
 
@@ -848,11 +837,11 @@ function buildCrowd() {
   for (let row = 0; row < 2; row++) {
     for (let i = 0; i < 48; i++) {
       const angle = (i / 48) * Math.PI * 2;
-      const rx = 41.8 + row * 2.7;
-      const rz = 56.2 + row * 3.0;
+      const rx = 47.0 + row * 3.0;
+      const rz = 62.0 + row * 3.2;
       const x = Math.cos(angle) * rx;
       const z = Math.sin(angle) * rz;
-      const y = row === 0 ? 3.35 : 5.45;
+      const y = row === 0 ? 2.75 : 4.65;
       const entity = addShape("sphere", null, x, y, z, 0.29, 0.38, 0.27,
         crowdMaterials[index % crowdMaterials.length]);
       crowdMembers.push({entity,x,y,z,phase:index*1.71,amplitude:0.035+(index%4)*0.014});
@@ -870,6 +859,27 @@ function makeOfficial(name,x,z,assistant=false) {
   addShape("sphere",root,0,1.79,-0.02,0.35,0.15,0.35,hairMaterial);
   const flag=assistant ? addBox(0.43,1.12,0.02,0.09,0.32,0.06,flagMaterial,root) : null;
   return {root,x,z,assistant,flag};
+}
+
+
+function buildCoaches() {
+  const suit = material(0.045, 0.065, 0.075, 0.72);
+  const shirt = material(0.82, 0.84, 0.78, 0.78);
+  const clipboard = material(0.42, 0.25, 0.11, 0.7);
+  for (const side of [-1, 1]) {
+    const root = new pc.Entity(side < 0 ? "coach-home" : "coach-away");
+    app.root.addChild(root);
+    root.setPosition(side * 38.0, 0, 0);
+    addBox(0, 1.02, 0, 0.72, 0.98, 0.4, suit, root);
+    addBox(0, 1.06, 0.215, 0.22, 0.56, 0.035, shirt, root);
+    addShape("sphere", root, 0, 1.78, 0, 0.32, 0.34, 0.31, skinMaterial);
+    addShape("sphere", root, 0, 1.94, -0.02, 0.33, 0.14, 0.32, hairMaterial);
+    addBox(-0.48, 1.0, 0.18, 0.28, 0.4, 0.06, clipboard, root);
+    root.setEulerAngles(0, side < 0 ? 90 : -90, 0);
+    // A low bench behind each technical area marks the coaching zone.
+    addBox(side * 38.0, 0.38, 2.1, 2.6, 0.35, 0.72, standSeatMaterial);
+    addBox(side * 38.0, 0.62, 2.1, 2.6, 0.08, 0.72, roofDetailMaterial);
+  }
 }
 
 function buildOfficials() {
@@ -1313,7 +1323,8 @@ function movePlayerToward(p, targetX, targetZ, speed, dt) {
   }
   const oldX = p.x;
   const oldZ = p.z;
-  const step = Math.min(length, speed * dt);
+  const injuryFactor = p.injuredUntil > elapsed ? 0.58 : 1;
+  const step = Math.min(length, speed * injuryFactor * dt);
   const nx = dx / length;
   const nz = dz / length;
   p.x += nx * step;
@@ -1371,10 +1382,26 @@ function givePossession(player, announcement = "") {
   return true;
 }
 
+function injurePlayer(player, chance = 0.12) {
+  if (!player || player.sentOff || player.injuredUntil > elapsed || Math.random() > chance) return false;
+  const duration = 24 + Math.random() * 26;
+  player.injuredUntil = elapsed + duration;
+  player.injuryLabel = duration > 38 ? "molestia muscular" : "golpe";
+  if (player === selectedPlayer) updatePlayerHud();
+  announce("¡JUGADOR " + player.number + " LESIONADO! " + player.injuryLabel.toUpperCase());
+  return true;
+}
+
 function updatePlayerCooldowns(dt) {
   for (const player of allPlayers()) {
     player.challengeCooldown = Math.max(0, (player.challengeCooldown || 0) - dt);
     player.aiTackleCooldown = Math.max(0, (player.aiTackleCooldown || 0) - dt);
+    if (player.injuredUntil && elapsed >= player.injuredUntil) {
+      player.injuredUntil = 0;
+      player.injuryLabel = "";
+      if (player === selectedPlayer) updatePlayerHud();
+      if (Math.random() < 0.25) announce("JUGADOR " + player.number + " SE RECUPERÓ");
+    }
   }
 }
 
@@ -1398,7 +1425,8 @@ function updateUser(dt) {
     dx /= length;
     dz /= length;
     const sprinting = (keys.ShiftLeft || keys.ShiftRight) && p.energy > 2;
-    const speed = sprinting ? 10.8 : 7.0;
+    const injuryFactor = p.injuredUntil > elapsed ? 0.58 : 1;
+    const speed = (sprinting ? 10.8 : 7.0) * injuryFactor;
     if (sprinting) p.energy = Math.max(0, p.energy - 20 * dt);
     else p.energy = Math.min(100, p.energy + 7 * dt);
     p.x = clamp(p.x + dx * speed * dt, -FIELD.halfW + 1.2, FIELD.halfW - 1.2);
@@ -1449,7 +1477,7 @@ if (cameraView === "pro" && player) {
 }
 const turnFactor=0.35+cameraSettings.areaTurn*1.3;
 if(Math.abs(bz)>30) desiredTarget.z += clamp((bz-cameraTarget.z)*0.08*turnFactor,-5,5);
-const baseHeight=cameraView==="cooperative"?76:cameraView==="pro"?31:cameraView==="dynamic"?29:53;
+const baseHeight=cameraView==="cooperative"?84:cameraView==="pro"?35:cameraView==="dynamic"?36:68;
 const height=baseHeight*cameraSettings.height, zoom=cameraSettings.zoom;
 let desiredPosition;
 if(cameraView==="pro" && player) {
@@ -1458,7 +1486,7 @@ if(cameraView==="pro" && player) {
 } else if(cameraView==="dynamic") {
  desiredPosition={x:desiredTarget.x,y:height,z:desiredTarget.z+37*zoom};
 } else {
- desiredPosition={x:desiredTarget.x+(cameraView==="cooperative"?104:78)*zoom,y:height,z:desiredTarget.z};
+ desiredPosition={x:desiredTarget.x+(cameraView==="cooperative"?112:88)*zoom,y:height,z:desiredTarget.z};
 }
 desiredPosition.y=Math.max(24,desiredPosition.y);
 desiredPosition.x=clamp(desiredPosition.x,-FIELD.halfW-120,FIELD.halfW+120);
@@ -1888,11 +1916,13 @@ function tackle(commitFoul = false) {
     foulCooldown = commitFoul ? 1.6 : 0.7;
     const foulChance=commitFoul?0.34:0.055;
     if(Math.random()<foulChance) {
+      if (commitFoul) injurePlayer(opponentCarrier, 0.22);
       const roll=Math.random();
       const cardType=commitFoul?(roll<0.055?"red":roll<0.64?"yellow":null):(roll<0.16?"yellow":null);
       awardFoul(1,opponentCarrier,opponentCarrier.x,opponentCarrier.z,selectedPlayer,cardType);
       return;
     }
+    if (commitFoul) injurePlayer(opponentCarrier, 0.09);
     givePossession(selectedPlayer, commitFoul ? "¡ENTRADA FUERTE, BALÓN RECUPERADO!" : "¡RECUPERACIÓN!");
     return;
   }
@@ -1924,6 +1954,7 @@ function attemptRivalTackle(carrier, nearestDefender) {
   // Fouls are only possible after the defender has reached genuine contact.
   const foulChance = insideRivalPenaltyArea ? 0.24 : 0.09;
   if (Math.random() < foulChance) {
+    injurePlayer(carrier, 0.2);
     carrier.pressureTime = 0;
     const roll = Math.random();
     const cardType = roll < 0.025 ? "red" : roll < 0.36 ? "yellow" : null;
@@ -1933,6 +1964,7 @@ function attemptRivalTackle(carrier, nearestDefender) {
 
   const cleanTackleChance = distanceToCarrier < 0.82 ? 0.62 : 0.38;
   if (Math.random() < cleanTackleChance) {
+    injurePlayer(carrier, 0.045);
     givePossession(defender, "¡ENTRADA AGRESIVA! EL RIVAL RECUPERA EL BALÓN");
   } else {
     announce("¡EL RIVAL SE LANZA A LA ENTRADA!");
@@ -2128,9 +2160,11 @@ function announce(message) {
 function updatePlayerHud() {
   if (!selectedPlayer) return;
   ui.player.textContent = "JUGADOR " + String(selectedPlayer.number).padStart(2, "0");
-  ui.role.textContent = selectedPlayer.role === "goalkeeper" ? "PORTERO"
-    : selectedPlayer.role === "defender" ? "DEFENSA"
-      : selectedPlayer.role === "midfielder" ? "MEDIOCAMPISTA" : "DELANTERO";
+  ui.role.textContent = selectedPlayer.injuredUntil > elapsed
+    ? "LESIONADO · " + selectedPlayer.injuryLabel.toUpperCase()
+    : selectedPlayer.role === "goalkeeper" ? "PORTERO"
+      : selectedPlayer.role === "defender" ? "DEFENSA"
+        : selectedPlayer.role === "midfielder" ? "MEDIOCAMPISTA" : "DELANTERO";
   ui.stamina.style.width = selectedPlayer.energy + "%";
 }
 
@@ -2305,7 +2339,7 @@ function startMatch(homeOverride = null, awayOverride = null, tournamentMatch = 
   awayScore = 0;
   matchDiscipline=[{yellow:0,red:0},{yellow:0,red:0}];
   penaltyDoubleTouchKicker=null;
-  for(const p of allPlayers()) { p.yellowCards=0; p.sentOff=false; p.root.enabled=true; }
+  for(const p of allPlayers()) { p.yellowCards=0; p.sentOff=false; p.root.enabled=true; p.injuredUntil=0; p.injuryLabel=""; }
   updateCardSummary();
   restart=null;
   penaltyKickActive=false;
