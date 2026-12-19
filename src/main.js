@@ -28,7 +28,9 @@ const ui = {
 };
 
 const FIELD = { width: 68, length: 105, halfW: 34, halfL: 52.5 };
-const MATCH_SECONDS = 360;
+let matchDurationSeconds = 360;
+let cameraView = "broadcast";
+let foulCooldown = 0;
 const keys = Object.create(null);
 const teams = [[], []];
 let selectedPlayer = null;
@@ -619,6 +621,7 @@ function buildScene() {
   app.root.addChild(camera);
   camera.setPosition(0, 57, 76);
   camera.lookAt(0, 0, 0);
+  applyCameraView();
 
   buildStadium();
   buildPlayers();
@@ -765,6 +768,18 @@ function isInsidePenaltyArea(team, x, z) {
   );
 }
 
+function applyCameraView() {
+  if (!camera) return;
+  let position, target = [ball.x * 0.12, 0, ball.z * 0.08];
+  if (cameraView === "sideline") position = [0, 34, 83];
+  else if (cameraView === "tactical") position = [0, 92, 4];
+  else if (cameraView === "home-behind") { position = [0, 17, 66]; target = [ball.x * 0.2, 0, ball.z * 0.25 - 8]; }
+  else if (cameraView === "away-behind") { position = [0, 17, -66]; target = [ball.x * 0.2, 0, ball.z * 0.25 + 8]; }
+  else position = [0, 57, 76];
+  camera.setPosition(position[0], position[1], position[2]);
+  camera.lookAt(target[0], target[1], target[2]);
+}
+
 function updateComputerPlayers(dt) {
   for (let teamIndex = 0; teamIndex < 2; teamIndex++) {
     const squad = teams[teamIndex];
@@ -774,10 +789,10 @@ function updateComputerPlayers(dt) {
     const targetX = possession ? possession.x : ball.x;
     const targetZ = possession ? possession.z : ball.z;
     const ranked = outfield
-      .filter((player) => player !== selectedPlayer && player.challengeCooldown <= 0)
+      .filter((player) => (teamIndex !== 0 || player !== selectedPlayer) && player.challengeCooldown <= 0)
       .map((player) => ({ player, distance: Math.hypot(player.x - targetX, player.z - targetZ) }))
       .sort((a, b) => a.distance - b.distance);
-    const pressCount = defending && isInsidePenaltyArea(teamIndex, targetX, targetZ) ? 3 : (defending ? 2 : 1);
+    const pressCount = defending && isInsidePenaltyArea(teamIndex, targetX, targetZ) ? (teamIndex === 1 ? 4 : 3) : (defending ? (teamIndex === 1 ? 3 : 2) : 1);
     const pressers = new Set(ranked.slice(0, pressCount).map((item) => item.player));
     const looseBallChaser = ranked.length ? ranked[0].player : null;
     const direction = attackDirection(teamIndex);
@@ -909,7 +924,7 @@ function shootBall() {
 }
 
 function passBall(through = false) {
-  if (!possession || possession !== selectedPlayer) {
+  if (!possession || possession !== selectedPlayer || possession.team !== 0) {
     announce("NECESITAS TENER EL BALÓN");
     return;
   }
@@ -947,17 +962,25 @@ function switchPlayer() {
   announce("JUGADOR " + selectedPlayer.number);
 }
 
-function tackle() {
+function tackle(commitFoul = false) {
   if (!selectedPlayer) return;
-  if (possession && possession.team !== selectedPlayer.team && distance(selectedPlayer, possession) < 2.6) {
-    givePossession(selectedPlayer, "¡RECUPERACIÓN!");
+  if (foulCooldown > 0) { announce("ESPERA PARA VOLVER A ENTRAR"); return; }
+  const opponentCarrier = possession && possession.team !== 0 ? possession : null;
+  if (opponentCarrier && distance(selectedPlayer, opponentCarrier) < (commitFoul ? 3.8 : 2.6)) {
+    foulCooldown = commitFoul ? 1.6 : 0.7;
+    if (commitFoul && Math.random() < 0.28) {
+      opponentCarrier.pressureTime = 0;
+      announce("¡FALTA! TIRO LIBRE PARA EL RIVAL");
+      return;
+    }
+    givePossession(selectedPlayer, commitFoul ? "¡ENTRADA FUERTE, BALÓN RECUPERADO!" : "¡RECUPERACIÓN!");
     return;
   }
   if (!possession && distance(selectedPlayer, ball) < 2.2 && ball.y < 1.4) {
     givePossession(selectedPlayer, "¡BALÓN RECUPERADO!");
     return;
   }
-  announce("PRESIONANDO");
+  announce(commitFoul ? "ENTRADA AGRESIVA: ACÉRCATE AL RIVAL" : "PRESIONANDO");
 }
 
 function updatePossession(dt) {
@@ -1155,7 +1178,7 @@ function updatePlayerHud() {
 }
 
 function updateClock() {
-  const minute = Math.min(90, Math.floor((elapsed / MATCH_SECONDS) * 90));
+  const minute = Math.min(90, Math.floor((elapsed / matchDurationSeconds) * 90));
   const displayMinute = String(minute).padStart(2, "0");
   ui.clock.textContent = displayMinute + ":00";
   ui.half.textContent = minute < 45 ? "1.ª PARTE" : "2.ª PARTE";
@@ -1233,11 +1256,21 @@ function finishMatch() {
   ui.end.classList.remove("hidden");
 }
 
+function cycleCameraView() {
+  const views = ["broadcast", "sideline", "tactical", "home-behind", "away-behind"];
+  cameraView = views[(views.indexOf(cameraView) + 1) % views.length];
+  const select = $("camera-view");
+  if (select) select.value = cameraView;
+  applyCameraView();
+  announce("CÁMARA: " + (select?.selectedOptions[0]?.textContent || cameraView.toUpperCase()));
+}
+
 function updateGame(dt) {
   if (!active || paused || ended) return;
   elapsed += dt;
-  if (elapsed >= MATCH_SECONDS) {
-    elapsed = MATCH_SECONDS;
+  foulCooldown = Math.max(0, foulCooldown - dt);
+  if (elapsed >= matchDurationSeconds) {
+    elapsed = matchDurationSeconds;
     updateClock();
     finishMatch();
     return;
@@ -1251,7 +1284,7 @@ function updateGame(dt) {
 
   ballEntity.setPosition(ball.x, ball.y, ball.z);
   ballEntity.rotate(dt * (ball.vz * 1.3), 0, dt * (ball.vx * 1.3));
-  camera.lookAt(ball.x * 0.12, 0, ball.z * 0.08);
+  applyCameraView();
 
   updateClock();
   if (announcementUntil > 0 && elapsed > announcementUntil) {
@@ -1291,6 +1324,8 @@ function startMatch(homeOverride = null, awayOverride = null, tournamentMatch = 
   $("tournament-screen").classList.add("hidden");
   ui.pause.classList.add("hidden");
   ui.end.classList.add("hidden");
+  const durationChoice = $("match-duration");
+  if (durationChoice) matchDurationSeconds = Number(durationChoice.value) || 360;
   elapsed = 0;
   homeScore = 0;
   awayScore = 0;
@@ -1337,7 +1372,9 @@ function bindControls() {
     if (code === "KeyX") passBall(false);
     if (code === "KeyC") passBall(true);
     if (code === "KeyQ") switchPlayer();
-    if (code === "KeyE") tackle();
+    if (code === "KeyE") tackle(false);
+    if (code === "KeyF") tackle(true);
+    if (code === "KeyV") cycleCameraView();
     if (code === "Escape") togglePause();
   });
   window.addEventListener("keyup", (event) => { keys[event.code] = false; });
@@ -1363,9 +1400,13 @@ function bindControls() {
       if (action === "pass") passBall(false);
       if (action === "through") passBall(true);
       if (action === "switch") switchPlayer();
+      if (action === "tackle") tackle(false);
+      if (action === "foul") tackle(true);
     });
   });
 
+  const cameraSelect = $("camera-view");
+  if (cameraSelect) cameraSelect.addEventListener("change", () => { cameraView = cameraSelect.value; applyCameraView(); });
   $("quick-mode-button").addEventListener("click", () => setStartMode("quick"));
   $("worldcup-mode-button").addEventListener("click", () => setStartMode("worldcup"));
   $("worldcup-start-button").addEventListener("click", startWorldCup);
