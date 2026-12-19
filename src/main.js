@@ -781,105 +781,226 @@ function applyCameraView() {
 }
 
 function updateComputerPlayers(dt) {
-  for (let teamIndex = 0; teamIndex < 2; teamIndex++) {
-    const squad = teams[teamIndex];
-    const outfield = squad.filter((player) => !player.goalkeeper);
-    const attacking = possession && possession.team === teamIndex;
-    const defending = possession && possession.team !== teamIndex;
-    const targetX = possession ? possession.x : ball.x;
-    const targetZ = possession ? possession.z : ball.z;
-    const ranked = outfield
-      .filter((player) => (teamIndex !== 0 || player !== selectedPlayer) && player.challengeCooldown <= 0)
-      .map((player) => ({ player, distance: Math.hypot(player.x - targetX, player.z - targetZ) }))
-      .sort((a, b) => a.distance - b.distance);
-    const pressCount = defending && isInsidePenaltyArea(teamIndex, targetX, targetZ) ? (teamIndex === 1 ? 4 : 3) : (defending ? (teamIndex === 1 ? 3 : 2) : 1);
-    const pressers = new Set(ranked.slice(0, pressCount).map((item) => item.player));
-    const looseBallChaser = ranked.length ? ranked[0].player : null;
-    const direction = attackDirection(teamIndex);
-    const progress = clamp((ball.z * direction + FIELD.halfL) / FIELD.length, 0, 1);
+  // Home support players are controlled by a separate routine. The rival
+  // squad has its own independent AI below and never reads selectedPlayer.
+  updateHomeSupportAI(dt);
+  updateRivalTeamAI(dt);
+}
 
-    for (const p of squad) {
-      if (p === selectedPlayer) continue;
+function updateHomeSupportAI(dt) {
+  const teamIndex = 0;
+  const squad = teams[teamIndex];
+  const outfield = squad.filter((player) => !player.goalkeeper);
+  const attacking = possession && possession.team === teamIndex;
+  const defending = possession && possession.team !== teamIndex;
+  const targetX = possession ? possession.x : ball.x;
+  const targetZ = possession ? possession.z : ball.z;
+  const ranked = outfield
+    .filter((player) => player !== selectedPlayer && player.challengeCooldown <= 0)
+    .map((player) => ({ player, distance: Math.hypot(player.x - targetX, player.z - targetZ) }))
+    .sort((a, b) => a.distance - b.distance);
+  const pressCount = defending && isInsidePenaltyArea(teamIndex, targetX, targetZ) ? 3 : (defending ? 2 : 1);
+  const pressers = new Set(ranked.slice(0, pressCount).map((item) => item.player));
+  const looseBallChaser = ranked.length ? ranked[0].player : null;
+  const direction = attackDirection(teamIndex);
+  const progress = clamp((ball.z * direction + FIELD.halfL) / FIELD.length, 0, 1);
 
-      // Goalkeepers defend their own penalty area only. They never chase a ball
-      // into midfield or use the hand-catch action outside their own box.
-      if (p.goalkeeper) {
-        const goalSign = ownGoalSign(teamIndex);
-        const ballInOwnBox = isInsidePenaltyArea(teamIndex, ball.x, ball.z);
-        const keeperX = clamp(ball.x * (ballInOwnBox ? 0.82 : 0.42), -6.6, 6.6);
-        const depth = ballInOwnBox
-          ? clamp(Math.abs(ball.z) - 2.2, 43.5, 49.0)
-          : 47.8;
-        const keeperZ = goalSign * depth;
-        movePlayerToward(p, keeperX, keeperZ, ballInOwnBox ? 5.0 : 2.4, dt);
-        continue;
-      }
-
-      let tx = p.homeX;
-      let tz = p.homeZ;
-      let speed = 3.2;
-
-      if (attacking) {
-        if (possession === p) {
-          tx = clamp(-p.x * 0.12, -8, 8);
-          tz = direction * 39;
-          speed = 4.2;
-        } else {
-          const advance = p.role === "forward"
-            ? 5 + progress * 8
-            : p.role === "midfielder"
-              ? progress * 5
-              : progress * 1.5;
-          tx = p.homeX * 0.72 + ball.x * 0.28;
-          tz = p.homeZ + direction * advance;
-          speed = p.role === "forward" ? 4.1 : 3.5;
-        }
-      } else if (defending) {
-        if (pressers.has(p) && ranked[0] && ranked[0].player === p) {
-          // Approach the carrier from a tackling distance instead of walking
-          // into the same coordinates and stacking both player models.
-          let awayX = p.x - targetX;
-          let awayZ = p.z - targetZ;
-          let awayLength = Math.hypot(awayX, awayZ);
-          if (awayLength < 0.05) {
-            awayX = p.team === 0 ? -1 : 1;
-            awayZ = 0;
-            awayLength = 1;
-          }
-          tx = targetX + (awayX / awayLength) * 1.25;
-          tz = targetZ + (awayZ / awayLength) * 1.25;
-          speed = 6.4;
-        } else if (pressers.has(p)) {
-          // The second presser blocks the nearby passing lane rather than
-          // standing on top of the first defender.
-          const lateral = p.x <= targetX ? -4.2 : 4.2;
-          tx = clamp(targetX + lateral, -FIELD.halfW + 2, FIELD.halfW - 2);
-          tz = targetZ - direction * 4.5;
-          speed = 5.6;
-        } else {
-          const blockShiftX = clamp((ball.x - p.homeX) * 0.12, -3.5, 3.5);
-          const blockShiftZ = direction * (p.role === "defender" ? 1.5 : 3.2);
-          tx = p.homeX + blockShiftX;
-          tz = p.homeZ + blockShiftZ;
-          speed = 3.7;
-        }
-      } else {
-        if (p === looseBallChaser) {
-          tx = ball.x;
-          tz = ball.z;
-          speed = 5.8;
-        } else {
-          tx = p.homeX + clamp((ball.x - p.homeX) * 0.1, -3, 3);
-          tz = p.homeZ + direction * (p.role === "midfielder" ? 1.2 : 0.4);
-          speed = 3.0;
-        }
-      }
-
-      movePlayerToward(p, tx, tz, speed, dt);
+  for (const p of squad) {
+    if (p === selectedPlayer) continue;
+    if (p.goalkeeper) {
+      const goalSign = ownGoalSign(teamIndex);
+      const ballInOwnBox = isInsidePenaltyArea(teamIndex, ball.x, ball.z);
+      const keeperX = clamp(ball.x * (ballInOwnBox ? 0.82 : 0.42), -6.6, 6.6);
+      const depth = ballInOwnBox
+        ? clamp(Math.abs(ball.z) - 2.2, 43.5, 49.0)
+        : 47.8;
+      movePlayerToward(p, keeperX, goalSign * depth, ballInOwnBox ? 5.0 : 2.4, dt);
+      continue;
     }
+
+    let tx = p.homeX;
+    let tz = p.homeZ;
+    let speed = 3.2;
+
+    if (attacking) {
+      const advance = p.role === "forward" ? 5 + progress * 8
+        : p.role === "midfielder" ? progress * 5 : progress * 1.5;
+      tx = p.homeX * 0.72 + ball.x * 0.28;
+      tz = p.homeZ + direction * advance;
+      speed = p.role === "forward" ? 4.1 : 3.5;
+    } else if (defending) {
+      if (pressers.has(p) && ranked[0] && ranked[0].player === p) {
+        let awayX = p.x - targetX;
+        let awayZ = p.z - targetZ;
+        let awayLength = Math.hypot(awayX, awayZ);
+        if (awayLength < 0.05) {
+          awayX = -1;
+          awayZ = 0;
+          awayLength = 1;
+        }
+        tx = targetX + awayX / awayLength * 1.25;
+        tz = targetZ + awayZ / awayLength * 1.25;
+        speed = 6.4;
+      } else if (pressers.has(p)) {
+        const lateral = p.x <= targetX ? -4.2 : 4.2;
+        tx = clamp(targetX + lateral, -FIELD.halfW + 2, FIELD.halfW - 2);
+        tz = targetZ - direction * 4.5;
+        speed = 5.6;
+      } else {
+        tx = p.homeX + clamp((ball.x - p.homeX) * 0.12, -3.5, 3.5);
+        tz = p.homeZ + direction * (p.role === "defender" ? 1.5 : 3.2);
+        speed = 3.7;
+      }
+    } else if (p === looseBallChaser) {
+      tx = ball.x;
+      tz = ball.z;
+      speed = 5.8;
+    } else {
+      tx = p.homeX + clamp((ball.x - p.homeX) * 0.1, -3, 3);
+      tz = p.homeZ + direction * (p.role === "midfielder" ? 1.2 : 0.4);
+      speed = 3.0;
+    }
+    movePlayerToward(p, tx, tz, speed, dt);
   }
 }
 
+function updateRivalTeamAI(dt) {
+  // This routine intentionally has no selectedPlayer, keyboard, or user-input
+  // dependencies. All 11 rival players act from their own formation, roles,
+  // ball position, possession, and the positions of both squads.
+  const squad = teams[1];
+  const outfield = squad.filter((player) => !player.goalkeeper);
+  const rivalCarrier = possession && possession.team === 1 ? possession : null;
+  const attacking = Boolean(rivalCarrier);
+  const defending = Boolean(possession && possession.team === 0);
+  const targetX = possession ? possession.x : ball.x;
+  const targetZ = possession ? possession.z : ball.z;
+  const ranked = outfield
+    .filter((player) => player !== rivalCarrier && player.challengeCooldown <= 0)
+    .map((player) => ({
+      player,
+      distance: Math.hypot(player.x - targetX, player.z - targetZ)
+    }))
+    .sort((a, b) => a.distance - b.distance);
+  const pressCount = defending && isInsidePenaltyArea(1, targetX, targetZ) ? 4 : (defending ? 3 : 1);
+  const pressers = new Set(ranked.slice(0, pressCount).map((item) => item.player));
+  const looseBallChaser = ranked.length ? ranked[0].player : null;
+  const direction = attackDirection(1);
+  const progress = clamp((ball.z * direction + FIELD.halfL) / FIELD.length, 0, 1);
+
+  for (const player of squad) {
+    if (player.goalkeeper) {
+      const ballInOwnBox = isInsidePenaltyArea(1, ball.x, ball.z);
+      const keeperX = clamp(ball.x * (ballInOwnBox ? 0.88 : 0.38), -6.6, 6.6);
+      const depth = ballInOwnBox
+        ? clamp(Math.abs(ball.z) - 2.0, 43.5, 49.0)
+        : 47.8;
+      movePlayerToward(player, keeperX, -depth, ballInOwnBox ? 5.4 : 2.5, dt);
+      continue;
+    }
+
+    let tx = player.homeX;
+    let tz = player.homeZ;
+    let speed = 3.4;
+
+    if (attacking) {
+      if (player === rivalCarrier) {
+        // The CPU carrier advances toward the user's goal on its own.
+        tx = clamp(-player.x * 0.12, -8, 8);
+        tz = clamp(player.z + direction * 9, -FIELD.halfL + 4, FIELD.halfL - 4);
+        speed = 4.8;
+      } else {
+        const advance = player.role === "forward" ? 8 + progress * 10
+          : player.role === "midfielder" ? 2 + progress * 6 : progress * 2;
+        const laneShift = player.number % 2 === 0 ? 3.5 : -3.5;
+        tx = clamp(player.homeX * 0.62 + rivalCarrier.x * 0.38 + laneShift, -30, 30);
+        tz = clamp(player.homeZ + direction * advance, -FIELD.halfL + 3, FIELD.halfL - 3);
+        speed = player.role === "forward" ? 4.7 : 3.9;
+      }
+    } else if (defending) {
+      if (pressers.has(player) && ranked[0] && ranked[0].player === player) {
+        let awayX = player.x - targetX;
+        let awayZ = player.z - targetZ;
+        let length = Math.hypot(awayX, awayZ);
+        if (length < 0.05) {
+          awayX = player.number % 2 === 0 ? -1 : 1;
+          awayZ = 0;
+          length = 1;
+        }
+        tx = targetX + awayX / length * 1.3;
+        tz = targetZ + awayZ / length * 1.3;
+        speed = 6.8;
+      } else if (pressers.has(player)) {
+        const laneSide = player.number % 2 === 0 ? -1 : 1;
+        tx = clamp(targetX + laneSide * (4.0 + player.number % 3), -FIELD.halfW + 2, FIELD.halfW - 2);
+        tz = targetZ - direction * (3.5 + player.number % 2);
+        speed = 5.9;
+      } else {
+        const compactShift = clamp((ball.x - player.homeX) * 0.16, -4.5, 4.5);
+        tx = player.homeX + compactShift;
+        tz = player.homeZ + direction * (player.role === "defender" ? 2.0 : 3.8);
+        speed = player.role === "defender" ? 4.1 : 3.8;
+      }
+    } else if (player === looseBallChaser) {
+      tx = ball.x;
+      tz = ball.z;
+      speed = 6.0;
+    } else {
+      const supportShift = clamp((ball.x - player.homeX) * 0.12, -3.5, 3.5);
+      tx = player.homeX + supportShift;
+      tz = player.homeZ + direction * (player.role === "midfielder" ? 1.5 : 0.5);
+      speed = 3.2;
+    }
+
+    movePlayerToward(player, tx, tz, speed, dt);
+  }
+}
+
+function updateRivalPossessionDecision(carrier) {
+  // The rival team's attacking decisions are made only from match state.
+  if (!carrier || carrier.team !== 1 || possession !== carrier || possessionTime < 2.4) return;
+
+  const direction = attackDirection(1);
+  const goalDistance = Math.abs(direction * FIELD.halfL - carrier.z);
+  const defenders = teams[0].filter((player) => !player.goalkeeper);
+  const nearestDefender = nearestPlayer(defenders, carrier.x, carrier.z);
+  const shootingLane = goalDistance < 19 && Math.abs(carrier.x) < 18;
+  const clearShot = shootingLane && nearestDefender.distance > 2.3 && possessionTime > 2.8;
+
+  if (clearShot) {
+    const aimX = clamp(-carrier.x * 0.2, -3.5, 3.5);
+    releaseBall(aimX, 4.5, direction * 23, 1);
+    announce("DISPARO DE LA IA RIVAL");
+    return;
+  }
+
+  const pressured = nearestDefender.distance < 4.5;
+  const passDelay = pressured ? 2.7 : 3.7;
+  if (possessionTime < passDelay) return;
+
+  const mates = teams[1].filter((player) => player !== carrier && !player.goalkeeper);
+  let target = null;
+  let bestScore = Infinity;
+  for (const mate of mates) {
+    const forward = (mate.z - carrier.z) * direction;
+    if (forward < (pressured ? -2 : 1.5)) continue;
+    const distanceToMate = Math.hypot(mate.x - carrier.x, mate.z - carrier.z);
+    const distanceFromDefender = nearestPlayer(defenders, mate.x, mate.z).distance;
+    const score = distanceToMate - Math.min(Math.max(0, forward), 16) * 0.28
+      - Math.min(distanceFromDefender, 8) * 0.18;
+    if (score < bestScore) {
+      bestScore = score;
+      target = mate;
+    }
+  }
+
+  if (!target) return;
+  const dx = target.x - carrier.x;
+  const dz = target.z - carrier.z;
+  const length = Math.max(1, Math.hypot(dx, dz));
+  releaseBall(dx / length * 15, 0.9, dz / length * 15, 1);
+  announce("PASE DE LA IA RIVAL");
+}
 function attachBallToPlayer(p, dt) {
   const direction = attackDirection(p.team);
   ball.x = p.x;
@@ -1027,44 +1148,7 @@ function updatePossession(dt) {
       carrier.pressureTime = 0;
     }
 
-    // AI-controlled outfield players from either team evaluate the goal and
-    // available passing lanes. A shot is reserved for a close, central chance.
-    if (possession !== selectedPlayer && possessionTime > 2.4) {
-      const direction = attackDirection(carrier.team);
-      const goalZ = direction * FIELD.halfL;
-      const goalDistance = Math.abs(goalZ - carrier.z);
-      const inShootingLane = goalDistance < 17.5 && Math.abs(carrier.x) < 17;
-      const defendingPlayers = teams[carrier.team === 0 ? 1 : 0]
-        .filter((player) => !player.goalkeeper);
-      const nearestMarker = nearestPlayer(defendingPlayers, carrier.x, carrier.z);
-
-      if (inShootingLane && nearestMarker.distance > 2.6 && possessionTime > 2.8) {
-        const aimX = clamp(-carrier.x * 0.22, -3.2, 3.2);
-        releaseBall(aimX, 4.2, direction * 22, carrier.team);
-        announce("DISPARO DE LA IA");
-      } else if (possessionTime > 3.8) {
-        const mates = teams[carrier.team].filter((other) => other !== carrier && !other.goalkeeper);
-        let target = null;
-        let bestScore = Infinity;
-        for (const mate of mates) {
-          const forward = (mate.z - carrier.z) * direction;
-          if (forward < 1.5) continue;
-          const d = Math.hypot(mate.x - carrier.x, mate.z - carrier.z);
-          const score = d - Math.min(forward, 12) * 0.25;
-          if (score < bestScore) {
-            bestScore = score;
-            target = mate;
-          }
-        }
-        if (target) {
-          const dx = target.x - carrier.x;
-          const dz = target.z - carrier.z;
-          const len = Math.max(1, Math.hypot(dx, dz));
-          releaseBall(dx / len * 14, 0.8, dz / len * 14, carrier.team);
-          announce("PASE DE LA IA");
-        }
-      }
-    }
+    if (carrier.team === 1) updateRivalPossessionDecision(carrier);
     return;
   }
 
