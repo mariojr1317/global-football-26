@@ -957,25 +957,26 @@ function updateRivalTeamAI(dt) {
 }
 
 function updateRivalPossessionDecision(carrier) {
-  // The rival team's attacking decisions are made only from match state.
-  if (!carrier || carrier.team !== 1 || possession !== carrier || possessionTime < 2.4) return;
+  // Automatic decisions: this routine is called from the game loop while the
+  // rival has possession. It never waits for a user key or button.
+  if (!carrier || carrier.team !== 1 || possession !== carrier || possessionTime < 0.45) return;
 
   const direction = attackDirection(1);
   const goalDistance = Math.abs(direction * FIELD.halfL - carrier.z);
   const defenders = teams[0].filter((player) => !player.goalkeeper);
   const nearestDefender = nearestPlayer(defenders, carrier.x, carrier.z);
-  const shootingLane = goalDistance < 19 && Math.abs(carrier.x) < 18;
-  const clearShot = shootingLane && nearestDefender.distance > 2.3 && possessionTime > 2.8;
+  const shootingLane = goalDistance < 25 && Math.abs(carrier.x) < 21;
+  const clearShot = shootingLane && nearestDefender.distance > 2.0 && possessionTime > 0.75;
 
   if (clearShot) {
-    const aimX = clamp(-carrier.x * 0.2, -3.5, 3.5);
-    releaseBall(aimX, 4.5, direction * 23, 1);
-    announce("DISPARO DE LA IA RIVAL");
+    const aimX = clamp(-carrier.x * 0.2, -4.5, 4.5);
+    releaseBall(aimX, 5.0, direction * 26, 1);
+    announce("DISPARO AUTOMÁTICO DE LA IA RIVAL");
     return;
   }
 
-  const pressured = nearestDefender.distance < 4.5;
-  const passDelay = pressured ? 2.7 : 3.7;
+  const pressured = nearestDefender.distance < 5.0;
+  const passDelay = pressured ? 0.8 : 1.45;
   if (possessionTime < passDelay) return;
 
   const mates = teams[1].filter((player) => player !== carrier && !player.goalkeeper);
@@ -983,11 +984,11 @@ function updateRivalPossessionDecision(carrier) {
   let bestScore = Infinity;
   for (const mate of mates) {
     const forward = (mate.z - carrier.z) * direction;
-    if (forward < (pressured ? -2 : 1.5)) continue;
     const distanceToMate = Math.hypot(mate.x - carrier.x, mate.z - carrier.z);
     const distanceFromDefender = nearestPlayer(defenders, mate.x, mate.z).distance;
-    const score = distanceToMate - Math.min(Math.max(0, forward), 16) * 0.28
-      - Math.min(distanceFromDefender, 8) * 0.18;
+    const score = distanceToMate - Math.min(Math.max(0, forward), 18) * 0.3
+      - Math.min(distanceFromDefender, 10) * 0.24
+      + (forward < -5 ? 5 : 0);
     if (score < bestScore) {
       bestScore = score;
       target = mate;
@@ -998,8 +999,8 @@ function updateRivalPossessionDecision(carrier) {
   const dx = target.x - carrier.x;
   const dz = target.z - carrier.z;
   const length = Math.max(1, Math.hypot(dx, dz));
-  releaseBall(dx / length * 15, 0.9, dz / length * 15, 1);
-  announce("PASE DE LA IA RIVAL");
+  releaseBall(dx / length * 17, 1.0, dz / length * 17, 1);
+  announce("PASE AUTOMÁTICO DE LA IA RIVAL");
 }
 function attachBallToPlayer(p, dt) {
   const direction = attackDirection(p.team);
@@ -1029,18 +1030,24 @@ function releaseBall(vx, vy, vz, team) {
 }
 
 function shootBall() {
+  // Player input can only affect the user's team. Rival shots are decided by
+  // updateRivalPossessionDecision() without keyboard or button input.
+  if (possession && possession.team !== 0) {
+    announce("EL RIVAL TIENE EL BALÓN");
+    return;
+  }
   let p = possession;
   if (!p && selectedPlayer && distance(selectedPlayer, ball) < 2.25) {
     p = selectedPlayer;
     possession = p;
   }
-  if (!p) {
+  if (!p || p.team !== 0) {
     announce("ACÉRCATE AL BALÓN PARA DISPARAR");
     return;
   }
-  const attackDirection = p.team === 0 ? -1 : 1;
+  const direction = attackDirection(0);
   const aimX = clamp(-p.x * 0.12, -5, 5);
-  releaseBall(aimX, 5.8, attackDirection * 29, p.team);
+  releaseBall(aimX, 5.8, direction * 29, 0);
   announce("¡DISPARO!");
 }
 
@@ -1140,7 +1147,9 @@ function updatePossession(dt) {
     const nearestDefender = nearestPlayer(opposingTeam, carrier.x, carrier.z);
     if (nearestDefender.player && nearestDefender.distance < 1.35) {
       carrier.pressureTime = (carrier.pressureTime || 0) + dt;
-      if (carrier.pressureTime > 0.95) {
+      // Give the CPU a fair window to execute its own pass/shot decision.
+      const recoveryTime = carrier.team === 1 ? 2.1 : 0.95;
+      if (carrier.pressureTime > recoveryTime) {
         givePossession(nearestDefender.player, "¡EL DEFENSOR RECUPERA EL BALÓN!");
         return;
       }
