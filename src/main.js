@@ -1666,27 +1666,34 @@ function tackle(commitFoul = false) {
 }
 
 function attemptRivalTackle(carrier, nearestDefender) {
-  if (penaltyKickActive) return false;
+  if (penaltyKickActive || restart) return false;
   const defender = nearestDefender && nearestDefender.player;
   const distanceToCarrier = nearestDefender ? nearestDefender.distance : Infinity;
-  if (!defender || defender.aiTackleCooldown > 0 || distanceToCarrier > 2.65) return false;
+
+  // A tackle must make actual contact with the carrier. Being merely nearby
+  // (the previous 2.65m radius) is not enough to award possession or a foul.
+  const CONTACT_DISTANCE = 1.25;
+  if (!defender || defender.sentOff || defender.aiTackleCooldown > 0
+      || distanceToCarrier > CONTACT_DISTANCE) return false;
+
+  const ballDistance = Math.hypot(defender.x - ball.x, defender.z - ball.z);
+  if (ballDistance > 1.8) return false;
 
   const insideRivalPenaltyArea = isInsidePenaltyArea(1, carrier.x, carrier.z);
-  defender.aiTackleCooldown = insideRivalPenaltyArea ? 0.78 : 0.92;
+  defender.aiTackleCooldown = insideRivalPenaltyArea ? 0.82 : 1.0;
   defender.energy = Math.max(0, (defender.energy || 100) - 3);
 
-  // The rival does not avoid a challenge just because it may concede a foul.
-  // Challenges in its own box have a meaningful chance of awarding a penalty.
-  const foulChance = insideRivalPenaltyArea ? 0.28 : 0.12;
+  // Fouls are only possible after the defender has reached genuine contact.
+  const foulChance = insideRivalPenaltyArea ? 0.24 : 0.09;
   if (Math.random() < foulChance) {
     carrier.pressureTime = 0;
-    const roll=Math.random();
-    const cardType=roll<0.04?"red":roll<0.50?"yellow":null;
-    awardFoul(0,carrier,carrier.x,carrier.z,defender,cardType);
+    const roll = Math.random();
+    const cardType = roll < 0.025 ? "red" : roll < 0.36 ? "yellow" : null;
+    awardFoul(0, carrier, carrier.x, carrier.z, defender, cardType);
     return true;
   }
 
-  const cleanTackleChance = distanceToCarrier < 1.45 ? 0.72 : 0.53;
+  const cleanTackleChance = distanceToCarrier < 0.82 ? 0.62 : 0.38;
   if (Math.random() < cleanTackleChance) {
     givePossession(defender, "¡ENTRADA AGRESIVA! EL RIVAL RECUPERA EL BALÓN");
   } else {
