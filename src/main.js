@@ -682,18 +682,16 @@ function buildCrowd() {
   let index=0;
   // Small low-poly spectators across both long stands.
   for (const side of [-1,1]) {
-    for (let row=0;row<3;row++) {
-      for (let col=0;col<15;col++) {
-        addSpectator(side*(38.1+row*1.65),4.1+(row%2)*0.72,-49+col*7,index++);
+    for (let row=0;row<2;row++) {
+      for (let col=0;col<10;col++) {
+        addSpectator(side*(38.3+row*2.4),4.15+row*0.82,-45+col*10,index++);
       }
     }
   }
   // End stands close to each goal.
   for (const side of [-1,1]) {
-    for (let row=0;row<2;row++) {
-      for (let col=0;col<8;col++) {
-        addSpectator(-34+col*9.7,4.15+row*0.82,side*(57.1+row*1.15),index++);
-      }
+    for (let col=0;col<8;col++) {
+      addSpectator(-31+col*8.85,4.7,side*57.2,index++);
     }
   }
 }
