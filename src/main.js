@@ -1,10 +1,7 @@
-import * as pc from "https://cdn.jsdelivr.net/npm/playcanvas@2.24.2/build/playcanvas.mjs";
+let pc;
+let app;
 
 const canvas = document.getElementById("game-canvas");
-const app = new pc.Application(canvas);
-app.setCanvasFillMode(pc.FILLMODE_FILL_WINDOW);
-app.setCanvasResolution(pc.RESOLUTION_AUTO);
-window.addEventListener("resize", () => app.resizeCanvas());
 
 const $ = (id) => document.getElementById(id);
 const ui = {
@@ -69,19 +66,33 @@ function material(r, g, b, roughness = 0.8) {
   return m;
 }
 
-const turfMaterial = material(0.055, 0.29, 0.105);
-const lightTurfMaterial = material(0.065, 0.34, 0.12);
-const lineMaterial = material(0.92, 0.96, 0.91);
-const standMaterial = material(0.105, 0.15, 0.16);
-const standSeatMaterial = material(0.18, 0.25, 0.23);
-const goalMaterial = material(0.93, 0.95, 0.9);
-const homeShortsMaterial = material(0.035, 0.09, 0.19);
-const awayShortsMaterial = material(0.17, 0.075, 0.035);
-const skinMaterial = material(0.72, 0.49, 0.34);
-const hairMaterial = material(0.075, 0.055, 0.035);
-const shoeMaterial = material(0.025, 0.03, 0.035);
-const ballMaterial = material(0.94, 0.95, 0.88);
-const darkPanelMaterial = material(0.07, 0.08, 0.075);
+let turfMaterial;
+let lightTurfMaterial;
+let lineMaterial;
+let standMaterial;
+let standSeatMaterial;
+let goalMaterial;
+let homeShortsMaterial;
+let awayShortsMaterial;
+let hairMaterial;
+let shoeMaterial;
+let darkPanelMaterial;
+
+function initializeMaterials() {
+  turfMaterial = material(0.055, 0.29, 0.105);
+  lightTurfMaterial = material(0.065, 0.34, 0.12);
+  lineMaterial = material(0.92, 0.96, 0.91);
+  standMaterial = material(0.105, 0.15, 0.16);
+  standSeatMaterial = material(0.18, 0.25, 0.23);
+  goalMaterial = material(0.93, 0.95, 0.9);
+  homeShortsMaterial = material(0.035, 0.09, 0.19);
+  awayShortsMaterial = material(0.17, 0.075, 0.035);
+  skinMaterial = material(0.72, 0.49, 0.34);
+  hairMaterial = material(0.075, 0.055, 0.035);
+  shoeMaterial = material(0.025, 0.03, 0.035);
+  ballMaterial = material(0.94, 0.95, 0.88);
+  darkPanelMaterial = material(0.07, 0.08, 0.075);
+}
 
 function addShape(type, parent, x, y, z, sx, sy, sz, mat) {
   const entity = new pc.Entity();
@@ -192,16 +203,11 @@ function makePlayer(team, number, x, z, goalkeeper = false) {
   const shirt = goalkeeper ? (team === 0 ? keeperHomeMaterial : keeperAwayMaterial) : (team === 0 ? homeMaterial : awayMaterial);
   const shorts = team === 0 ? homeShortsMaterial : awayShortsMaterial;
 
-  addBox(0, 1.05, 0, 0.67, 0.88, 0.39, shirt, root);
-  addBox(0, 0.54, 0, 0.61, 0.34, 0.38, shorts, root);
-  addShape("sphere", root, 0, 1.68, 0, 0.47, 0.47, 0.47, skinMaterial);
-  addShape("sphere", root, 0, 1.86, -0.035, 0.48, 0.24, 0.47, hairMaterial);
-  addBox(-0.43, 0.98, 0, 0.19, 0.76, 0.2, shirt, root);
-  addBox(0.43, 0.98, 0, 0.19, 0.76, 0.2, shirt, root);
-  addBox(-0.17, 0.19, 0, 0.2, 0.42, 0.23, skinMaterial, root);
-  addBox(0.17, 0.19, 0, 0.2, 0.42, 0.23, skinMaterial, root);
-  addBox(-0.17, 0.055, -0.055, 0.23, 0.12, 0.34, shoeMaterial, root);
-  addBox(0.17, 0.055, -0.055, 0.23, 0.12, 0.34, shoeMaterial, root);
+  // Keep the prototype character to four meshes to reduce draw calls on low-power devices.
+  addBox(0, 0.98, 0, 0.65, 0.94, 0.38, shirt, root);
+  addBox(0, 0.48, 0, 0.59, 0.32, 0.36, shorts, root);
+  addShape("sphere", root, 0, 1.62, 0, 0.39, 0.42, 0.39, skinMaterial);
+  addShape("sphere", root, 0, 1.79, -0.025, 0.4, 0.19, 0.4, hairMaterial);
 
   return {
     root: root,
@@ -795,9 +801,30 @@ function bindControls() {
   $("end-menu-button").addEventListener("click", goToMenu);
 }
 
-buildScene();
-bindControls();
-app.on("update", (dt) => updateGame(Math.min(dt, 0.05)));
-drawMinimap();
-updatePlayerHud();
-ui.loading.classList.add("hidden");
+async function boot() {
+  ui.loading.textContent = "DESCARGANDO MOTOR 3D...";
+  try {
+    // The minified ESM build is smaller to transfer than the unminified development build.
+    pc = await import("https://cdn.jsdelivr.net/npm/playcanvas@2.24.2/build/playcanvas.min.mjs");
+    ui.loading.textContent = "PREPARANDO EL ESTADIO...";
+
+    app = new pc.Application(canvas);
+    app.setCanvasFillMode(pc.FILLMODE_FILL_WINDOW);
+    app.setCanvasResolution(pc.RESOLUTION_AUTO);
+    window.addEventListener("resize", () => app.resizeCanvas());
+
+    initializeMaterials();
+    buildScene();
+    bindControls();
+    app.on("update", (dt) => updateGame(Math.min(dt, 0.05)));
+    drawMinimap();
+    updatePlayerHud();
+    ui.loading.classList.add("hidden");
+  } catch (error) {
+    console.error("GLOBAL FOOTBALL 26 could not initialize PlayCanvas:", error);
+    ui.loading.textContent = "NO SE PUDO CARGAR EL MOTOR 3D. REVISA TU CONEXIÓN Y RECARGA.";
+    ui.loading.classList.remove("hidden");
+  }
+}
+
+boot();
