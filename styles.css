@@ -253,3 +253,8 @@ h2 { font-size: 43px; }
 }
 .scoreboard { backdrop-filter: blur(7px); }
 .icon-button, .touch-key, .touch-action { box-shadow: 0 3px 10px rgba(0,0,0,.22); }
+
+/* Clearer match overlays and restrained high-contrast HUD. */
+.player-hud, .discipline-summary, .audio-controls { backdrop-filter: blur(10px); }
+.player-hud { border-color: rgba(200,241,105,.3); }
+#player-role { color: #d7e9c0; }
