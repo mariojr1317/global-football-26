@@ -764,7 +764,7 @@ function updateCardSummary() {
   if(away) away.textContent="🟨 "+matchDiscipline[1].yellow+"  🟥 "+matchDiscipline[1].red;
 }
 
-function issueCard(player,type) {
+function issueCard(player,type,notify=true) {
   if(!player || player.sentOff) return;
   if(type==="red") {
     matchDiscipline[player.team].red++;
@@ -775,7 +775,7 @@ function issueCard(player,type) {
       centerOfficial.yellowCard.enabled=false;
       centerOfficial.cardUntil=elapsed+1.8;
     }
-    announce("¡TARJETA ROJA! JUGADOR "+player.number+" EXPULSADO");
+    if(notify) announce("¡TARJETA ROJA! JUGADOR "+player.number+" EXPULSADO");
   } else {
     player.yellowCards=(player.yellowCards||0)+1;
     matchDiscipline[player.team].yellow++;
@@ -788,9 +788,9 @@ function issueCard(player,type) {
       matchDiscipline[player.team].red++;
       player.sentOff=true;
       player.root.enabled=false;
-      announce("¡SEGUNDA AMARILLA! JUGADOR "+player.number+" EXPULSADO");
+      if(notify) announce("¡SEGUNDA AMARILLA! JUGADOR "+player.number+" EXPULSADO");
     } else {
-      announce("¡TARJETA AMARILLA! JUGADOR "+player.number);
+      if(notify) announce("¡TARJETA AMARILLA! JUGADOR "+player.number);
     }
   }
   if(player===selectedPlayer && player.sentOff) {
@@ -799,6 +799,20 @@ function issueCard(player,type) {
     updatePlayerHud();
   }
   updateCardSummary();
+}
+
+function awardFoul(attackingTeam,fouledPlayer,x,z,offender,cardType=null) {
+  const defendingTeam=1-attackingTeam;
+  const penalty=isInsidePenaltyArea(defendingTeam,x,z);
+  let cardText="";
+  if(offender && cardType) {
+    cardText=cardType==="red"?" · TARJETA ROJA":
+      (offender.yellowCards>0?" · SEGUNDA AMARILLA Y ROJA":" · TARJETA AMARILLA");
+  }
+  const message=penalty?"¡PENAL! FALTA DENTRO DEL ÁREA":"¡FALTA! TIRO LIBRE";
+  setRestart(penalty?"penalty":"free-kick",attackingTeam,x,z,message+cardText);
+  if(offender && cardType) issueCard(offender,cardType,false);
+  crowdPulseUntil=elapsed+1.6;
 }
 
 function setRestart(type,team,x,z,message,options={}) {
@@ -1459,7 +1473,7 @@ function updateRivalPossessionDecision(carrier, dt) {
 
   const pressured = nearestOpponent.distance < 4.4;
   const passSpeed = 20.5;
-  const mates = teams[1].filter((player) => player !== carrier && !player.goalkeeper);
+  const mates = teams[1].filter((player) => player !== carrier && !player.goalkeeper && !player.sentOff);
   let target = null;
   let targetPoint = null;
   let bestScore = -Infinity;
@@ -1523,6 +1537,7 @@ function updateRivalPossessionDecision(carrier, dt) {
     && possessionTime > (pressured ? 1.0 : 2.1);
 
   if (shouldPass) {
+    if(isOffsidePosition(1,target)) { callOffside(1,target); return; }
     const dx = targetPoint.x - carrier.x;
     const dz = targetPoint.z - carrier.z;
     const length = Math.max(1, Math.hypot(dx, dz));
@@ -1562,6 +1577,7 @@ function releaseBall(vx, vy, vz, team) {
 }
 
 function shootBall() {
+  if(restart && restart.team===0) { takeRestart("shoot"); return; }
   // Player input can only affect the user's team. Rival shots are decided by
   // updateRivalPossessionDecision() without keyboard or button input.
   if (possession && possession.team !== 0) {
@@ -1585,6 +1601,7 @@ function shootBall() {
 }
 
 function passBall(through = false) {
+  if(restart && restart.team===0) { takeRestart("pass"); return; }
   if (!possession || possession !== selectedPlayer || possession.team !== 0) {
     announce("NECESITAS TENER EL BALÓN");
     return;
@@ -1607,6 +1624,7 @@ function passBall(through = false) {
     target = nearestPlayer(teammates, possession.x, possession.z).player;
   }
   if (!target) return;
+  if(isOffsidePosition(0,target)) { callOffside(0,target); return; }
   const dx = target.x - possession.x;
   const dz = target.z - possession.z;
   const length = Math.max(1, Math.hypot(dx, dz));
@@ -1625,14 +1643,16 @@ function switchPlayer() {
 }
 
 function tackle(commitFoul = false) {
-  if (!selectedPlayer) return;
+  if (!selectedPlayer || selectedPlayer.sentOff || restart) return;
   if (foulCooldown > 0) { announce("ESPERA PARA VOLVER A ENTRAR"); return; }
   const opponentCarrier = possession && possession.team !== 0 ? possession : null;
   if (opponentCarrier && distance(selectedPlayer, opponentCarrier) < (commitFoul ? 3.8 : 2.6)) {
     foulCooldown = commitFoul ? 1.6 : 0.7;
-    if (commitFoul && Math.random() < 0.28) {
-      opponentCarrier.pressureTime = 0;
-      announce("¡FALTA! EL RIVAL CONSERVA EL BALÓN");
+    const foulChance=commitFoul?0.34:0.055;
+    if(Math.random()<foulChance) {
+      const roll=Math.random();
+      const cardType=commitFoul?(roll<0.055?"red":roll<0.64?"yellow":null):(roll<0.16?"yellow":null);
+      awardFoul(1,opponentCarrier,opponentCarrier.x,opponentCarrier.z,selectedPlayer,cardType);
       return;
     }
     givePossession(selectedPlayer, commitFoul ? "¡ENTRADA FUERTE, BALÓN RECUPERADO!" : "¡RECUPERACIÓN!");
@@ -1660,20 +1680,9 @@ function attemptRivalTackle(carrier, nearestDefender) {
   const foulChance = insideRivalPenaltyArea ? 0.28 : 0.12;
   if (Math.random() < foulChance) {
     carrier.pressureTime = 0;
-    if (insideRivalPenaltyArea) {
-      penaltyKickActive = true;
-      const penaltyBallZ = -FIELD.halfL + 11;
-      carrier.x = 0;
-      carrier.z = penaltyBallZ + 0.95;
-      carrier.speed = 0;
-      carrier.aiVx = 0;
-      carrier.aiVz = 0;
-      carrier.root.setPosition(carrier.x, 0, carrier.z);
-      carrier.root.setEulerAngles(0, 180, 0);
-      givePossession(carrier, "¡PENAL! EL RIVAL COMETIÓ FALTA EN EL ÁREA");
-    } else {
-      givePossession(carrier, "¡FALTA DEL RIVAL! TIRO LIBRE");
-    }
+    const roll=Math.random();
+    const cardType=roll<0.04?"red":roll<0.50?"yellow":null;
+    awardFoul(0,carrier,carrier.x,carrier.z,defender,cardType);
     return true;
   }
 
@@ -1913,6 +1922,7 @@ function drawMinimap() {
     };
   }
   for (const p of teams[0]) {
+    if(p.sentOff) continue;
     const pos = point(p.x, p.z);
     ctx.fillStyle = p === selectedPlayer ? "#e7ff9a" : teamMapColors[0];
     ctx.beginPath();
@@ -1920,6 +1930,7 @@ function drawMinimap() {
     ctx.fill();
   }
   for (const p of teams[1]) {
+    if(p.sentOff) continue;
     const pos = point(p.x, p.z);
     ctx.fillStyle = teamMapColors[1];
     ctx.beginPath();
