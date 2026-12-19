@@ -1458,10 +1458,10 @@ if(cameraView==="pro" && player) {
 } else if(cameraView==="dynamic") {
  desiredPosition={x:desiredTarget.x,y:height,z:desiredTarget.z+59*zoom};
 } else {
- desiredPosition={x:desiredTarget.x,y:height,z:desiredTarget.z+(cameraView==="cooperative"?116:91)*zoom};
+ desiredPosition={x:desiredTarget.x+(cameraView==="cooperative"?145:112)*zoom,y:height,z:desiredTarget.z};
 }
 desiredPosition.y=Math.max(24,desiredPosition.y);
-desiredPosition.x=clamp(desiredPosition.x,-FIELD.halfW-12,FIELD.halfW+12);
+desiredPosition.x=clamp(desiredPosition.x,-FIELD.halfW-120,FIELD.halfW+120);
 desiredPosition.z=clamp(desiredPosition.z,-FIELD.halfL-36,FIELD.halfL+36);
 const alpha=cameraInitialized?1-Math.exp(-Math.max(0.001,dt)*(speed>13?2.1:3.2)):1;
 cameraTarget.x+=(desiredTarget.x-cameraTarget.x)*alpha;
