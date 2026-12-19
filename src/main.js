@@ -234,7 +234,8 @@ function makePlayer(team, number, x, z, goalkeeper = false) {
     aiVx: 0,
     aiVz: 0,
     pressureTime: 0,
-    challengeCooldown: 0
+    challengeCooldown: 0,
+    aiTackleCooldown: 0
   };
 }
 
@@ -892,6 +893,7 @@ function givePossession(player, announcement = "") {
 function updatePlayerCooldowns(dt) {
   for (const player of allPlayers()) {
     player.challengeCooldown = Math.max(0, (player.challengeCooldown || 0) - dt);
+    player.aiTackleCooldown = Math.max(0, (player.aiTackleCooldown || 0) - dt);
   }
 }
 
@@ -1055,7 +1057,8 @@ function updateRivalTeamAI(dt) {
       distance: Math.hypot(player.x - targetX, player.z - targetZ)
     }))
     .sort((a, b) => a.distance - b.distance);
-  const pressCount = defending && isInsidePenaltyArea(1, targetX, targetZ) ? 4 : (defending ? 3 : 1);
+  const defendingOwnBox = defending && isInsidePenaltyArea(1, targetX, targetZ);
+  const pressCount = defendingOwnBox ? 5 : (defending ? 3 : 1);
   const pressers = new Set(ranked.slice(0, pressCount).map((item) => item.player));
   const looseBallChaser = ranked.length ? ranked[0].player : null;
   const direction = attackDirection(1);
@@ -1121,14 +1124,16 @@ function updateRivalTeamAI(dt) {
           awayZ = 0;
           length = 1;
         }
-        tx = targetX + awayX / length * 1.3;
-        tz = targetZ + awayZ / length * 1.3;
-        speed = 6.8;
+        // The first defender closes down the ball carrier directly instead
+        // of stopping at a safe distance. Sprint hard to create real tackles.
+        tx = targetX + awayX / length * 0.18;
+        tz = targetZ + awayZ / length * 0.18;
+        speed = length > 3.2 ? 10.4 : 8.6;
       } else if (pressers.has(player)) {
         const laneSide = player.number % 2 === 0 ? -1 : 1;
         tx = clamp(targetX + laneSide * (4.0 + player.number % 3), -FIELD.halfW + 2, FIELD.halfW - 2);
         tz = targetZ - direction * (3.5 + player.number % 2);
-        speed = 5.9;
+        speed = Math.hypot(player.x - tx, player.z - tz) > 4.5 ? 8.8 : 7.2;
       } else {
         const compactShift = clamp((ball.x - player.homeX) * 0.16, -4.5, 4.5);
         tx = player.homeX + compactShift;
@@ -1138,7 +1143,7 @@ function updateRivalTeamAI(dt) {
     } else if (player === looseBallChaser) {
       tx = ball.x;
       tz = ball.z;
-      speed = 6.0;
+      speed = 10.0;
     } else {
       const supportShift = clamp((ball.x - player.homeX) * 0.12, -3.5, 3.5);
       tx = player.homeX + supportShift;
@@ -1364,6 +1369,45 @@ function tackle(commitFoul = false) {
   announce(commitFoul ? "ENTRADA AGRESIVA: ACÉRCATE AL RIVAL" : "PRESIONANDO");
 }
 
+function attemptRivalTackle(carrier, nearestDefender) {
+  const defender = nearestDefender && nearestDefender.player;
+  const distanceToCarrier = nearestDefender ? nearestDefender.distance : Infinity;
+  if (!defender || defender.aiTackleCooldown > 0 || distanceToCarrier > 2.65) return false;
+
+  const insideRivalPenaltyArea = isInsidePenaltyArea(1, carrier.x, carrier.z);
+  defender.aiTackleCooldown = insideRivalPenaltyArea ? 0.78 : 0.92;
+  defender.energy = Math.max(0, (defender.energy || 100) - 3);
+
+  // The rival does not avoid a challenge just because it may concede a foul.
+  // Challenges in its own box have a meaningful chance of awarding a penalty.
+  const foulChance = insideRivalPenaltyArea ? 0.28 : 0.12;
+  if (Math.random() < foulChance) {
+    carrier.pressureTime = 0;
+    if (insideRivalPenaltyArea) {
+      const penaltyBallZ = -FIELD.halfL + 11;
+      carrier.x = 0;
+      carrier.z = penaltyBallZ + 0.95;
+      carrier.speed = 0;
+      carrier.aiVx = 0;
+      carrier.aiVz = 0;
+      carrier.root.setPosition(carrier.x, 0, carrier.z);
+      carrier.root.setEulerAngles(0, 180, 0);
+      givePossession(carrier, "¡PENAL! EL RIVAL COMETIÓ FALTA EN EL ÁREA");
+    } else {
+      givePossession(carrier, "¡FALTA DEL RIVAL! TIRO LIBRE");
+    }
+    return true;
+  }
+
+  const cleanTackleChance = distanceToCarrier < 1.45 ? 0.72 : 0.53;
+  if (Math.random() < cleanTackleChance) {
+    givePossession(defender, "¡ENTRADA AGRESIVA! EL RIVAL RECUPERA EL BALÓN");
+  } else {
+    announce("¡EL RIVAL SE LANZA A LA ENTRADA!");
+  }
+  return true;
+}
+
 function updatePossession(dt) {
   if (possession) {
     const carrier = possession;
@@ -1398,11 +1442,14 @@ function updatePossession(dt) {
     const opposingTeam = teams[carrier.team === 0 ? 1 : 0]
       .filter((player) => !player.goalkeeper && player.challengeCooldown <= 0);
     const nearestDefender = nearestPlayer(opposingTeam, carrier.x, carrier.z);
-    if (nearestDefender.player && nearestDefender.distance < 1.35) {
+    if (carrier.team === 0) {
+      // Team 1 now performs timed, aggressive tackle attempts instead of
+      // waiting next to the attacker for a passive possession switch.
+      if (nearestDefender.player && attemptRivalTackle(carrier, nearestDefender)) return;
+      carrier.pressureTime = 0;
+    } else if (nearestDefender.player && nearestDefender.distance < 1.35) {
       carrier.pressureTime = (carrier.pressureTime || 0) + dt;
-      // Give the CPU a fair window to execute its own pass/shot decision.
-      const recoveryTime = carrier.team === 1 ? 2.5 : 0.95;
-      if (carrier.pressureTime > recoveryTime) {
+      if (carrier.pressureTime > 2.5) {
         givePossession(nearestDefender.player, "¡EL DEFENSOR RECUPERA EL BALÓN!");
         return;
       }
