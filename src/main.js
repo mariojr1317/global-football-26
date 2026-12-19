@@ -140,6 +140,8 @@ let currentTournamentFixture = null;
 const ball = { x: 0, y: 0.38, z: 0, vx: 0, vy: 0, vz: 0 };
 let ballEntity;
 let camera;
+let cameraFrame = null;
+let stadiumLookShader = null;
 let homeMaterial;
 let awayMaterial;
 let keeperHomeMaterial;
@@ -779,6 +781,49 @@ function buildBall() {
   addShape("sphere", ballEntity, -0.43, 0.1, -0.12, 0.22, 0.22, 0.08, darkPanelMaterial);
 }
 
+
+function installStadiumShaders() {
+  // One lightweight compose pass: cinematic contrast, natural grass color
+  // and a very soft edge vignette. No blur or multi-pass sampling.
+  try {
+    if (!pc.CameraFrame || !pc.CameraFrameEffect || !pc.COMPOSESLOT_LDR) {
+      console.warn("CameraFrame no disponible; se mantiene el renderizado estándar.");
+      return;
+    }
+    cameraFrame = new pc.CameraFrame(app, camera.camera);
+    const glsl = `
+      vec3 applyStadiumLook(vec3 color, vec2 uv) {
+        vec3 graded = clamp((color - vec3(0.5)) * 1.055 + vec3(0.5), 0.0, 1.0);
+        graded *= vec3(1.018, 1.032, 0.992);
+        float edge = smoothstep(0.30, 0.82, length(uv - vec2(0.5)));
+        float vignette = 1.0 - edge * 0.13;
+        return clamp(graded * vignette, 0.0, 1.0);
+      }
+    `;
+    const wgsl = `
+      fn applyStadiumLook(color: vec3f, uv: vec2f) -> vec3f {
+        var graded = clamp((color - vec3f(0.5, 0.5, 0.5)) * 1.055 + vec3f(0.5, 0.5, 0.5),
+          vec3f(0.0, 0.0, 0.0), vec3f(1.0, 1.0, 1.0));
+        graded *= vec3f(1.018, 1.032, 0.992);
+        let edge = smoothstep(0.30, 0.82, length(uv - vec2f(0.5, 0.5)));
+        let vignette = 1.0 - edge * 0.13;
+        return clamp(graded * vignette, vec3f(0.0, 0.0, 0.0), vec3f(1.0, 1.0, 1.0));
+      }
+    `;
+    stadiumLookShader = new pc.CameraFrameEffect(app.graphicsDevice, "stadiumLook", {
+      slot: pc.COMPOSESLOT_LDR,
+      glsl,
+      wgsl
+    });
+    cameraFrame.addEffect(stadiumLookShader);
+    cameraFrame.update();
+  } catch (error) {
+    cameraFrame = null;
+    stadiumLookShader = null;
+    console.warn("No se pudo activar el shader cinematográfico; el juego seguirá con gráficos estándar.", error);
+  }
+}
+
 function buildScene() {
   app.scene.ambientLight = new pc.Color(0.62, 0.66, 0.61);
   const sun = new pc.Entity("sun");
@@ -801,6 +846,7 @@ function buildScene() {
   app.root.addChild(camera);
   camera.setPosition(0, 145, 0);
   camera.lookAt(0, 0, 0);
+  installStadiumShaders();
   applyCameraView();
 
   loadPitchTexture();
