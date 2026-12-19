@@ -31,6 +31,13 @@
       <span class="info-divider">•</span><span id="stadium-name">ESTADIO GLOBAL</span><label class="camera-picker">CÁMARA <select id="camera-view" aria-label="Perspectiva de cámara"><option value="broadcast">TV</option><option value="sideline">Lateral</option><option value="tactical">Cenital</option><option value="home-behind">Detrás local</option><option value="away-behind">Detrás visitante</option></select></label>
     </section>
 
+
+    <section class="audio-controls" aria-label="Controles de sonido">
+      <button id="audio-mute" type="button" aria-pressed="false">SONIDO: ON</button>
+      <label for="audio-volume">VOL.</label>
+      <input id="audio-volume" type="range" min="0" max="100" value="55" aria-label="Volumen del estadio">
+    </section>
+
     <canvas id="minimap" class="minimap" width="180" height="118" aria-label="Minimapa del campo"></canvas>
 
     <section id="discipline-summary" class="discipline-summary" aria-label="Tarjetas del partido">
