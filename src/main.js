@@ -473,7 +473,7 @@ function updateComputerPlayers(dt) {
     const targetX = possession ? possession.x : ball.x;
     const targetZ = possession ? possession.z : ball.z;
     const ranked = outfield
-      .filter((player) => player !== selectedPlayer)
+      .filter((player) => player !== selectedPlayer && player.challengeCooldown <= 0)
       .map((player) => ({ player, distance: Math.hypot(player.x - targetX, player.z - targetZ) }))
       .sort((a, b) => a.distance - b.distance);
     const pressCount = defending && isInsidePenaltyArea(teamIndex, targetX, targetZ) ? 3 : (defending ? 2 : 1);
@@ -530,8 +530,8 @@ function updateComputerPlayers(dt) {
             awayZ = 0;
             awayLength = 1;
           }
-          tx = targetX + (awayX / awayLength) * 1.65;
-          tz = targetZ + (awayZ / awayLength) * 1.65;
+          tx = targetX + (awayX / awayLength) * 1.25;
+          tz = targetZ + (awayZ / awayLength) * 1.25;
           speed = 6.4;
         } else if (pressers.has(p)) {
           // The second presser blocks the nearby passing lane rather than
@@ -693,7 +693,7 @@ function updatePossession(dt) {
     const opposingTeam = teams[carrier.team === 0 ? 1 : 0]
       .filter((player) => !player.goalkeeper && player.challengeCooldown <= 0);
     const nearestDefender = nearestPlayer(opposingTeam, carrier.x, carrier.z);
-    if (nearestDefender.player && nearestDefender.distance < 1.9) {
+    if (nearestDefender.player && nearestDefender.distance < 1.35) {
       carrier.pressureTime = (carrier.pressureTime || 0) + dt;
       if (carrier.pressureTime > 0.95) {
         givePossession(nearestDefender.player, "¡EL DEFENSOR RECUPERA EL BALÓN!");
@@ -703,18 +703,16 @@ function updatePossession(dt) {
       carrier.pressureTime = 0;
     }
 
-    // Opponents should not shoot from every open space. They advance or pass
-    // until they reach a realistic shooting lane close to goal.
-    if (carrier.team === 1 && possession !== selectedPlayer && possessionTime > 2.4) {
+    // AI-controlled outfield players from either team evaluate the goal and
+    // available passing lanes. A shot is reserved for a close, central chance.
+    if (possession !== selectedPlayer && possessionTime > 2.4) {
       const direction = attackDirection(carrier.team);
       const goalZ = direction * FIELD.halfL;
       const goalDistance = Math.abs(goalZ - carrier.z);
       const inShootingLane = goalDistance < 17.5 && Math.abs(carrier.x) < 17;
-      const nearestMarker = nearestPlayer(
-        teams[0].filter((player) => !player.goalkeeper),
-        carrier.x,
-        carrier.z
-      );
+      const defendingPlayers = teams[carrier.team === 0 ? 1 : 0]
+        .filter((player) => !player.goalkeeper);
+      const nearestMarker = nearestPlayer(defendingPlayers, carrier.x, carrier.z);
 
       if (inShootingLane && nearestMarker.distance > 2.6 && possessionTime > 2.8) {
         const aimX = clamp(-carrier.x * 0.22, -3.2, 3.2);
@@ -739,7 +737,7 @@ function updatePossession(dt) {
           const dz = target.z - carrier.z;
           const len = Math.max(1, Math.hypot(dx, dz));
           releaseBall(dx / len * 14, 0.8, dz / len * 14, carrier.team);
-          announce("PASE DEL RIVAL");
+          announce("PASE DE LA IA");
         }
       }
     }
