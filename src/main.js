@@ -970,7 +970,7 @@ function tackle(commitFoul = false) {
     foulCooldown = commitFoul ? 1.6 : 0.7;
     if (commitFoul && Math.random() < 0.28) {
       opponentCarrier.pressureTime = 0;
-      announce("¡FALTA! TIRO LIBRE PARA EL RIVAL");
+      announce("¡FALTA! EL RIVAL CONSERVA EL BALÓN");
       return;
     }
     givePossession(selectedPlayer, commitFoul ? "¡ENTRADA FUERTE, BALÓN RECUPERADO!" : "¡RECUPERACIÓN!");
