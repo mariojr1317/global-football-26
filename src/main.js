@@ -401,6 +401,14 @@ function givePossession(player, announcement = "") {
   possession = player;
   possessionTime = 0;
   player.pressureTime = 0;
+
+  // Automatically hand user control to the teammate who wins or receives
+  // possession. Opponent possession never changes the user's selected player.
+  if (player.team === 0 && selectedPlayer !== player) {
+    selectedPlayer = player;
+    updatePlayerHud();
+  }
+
   ball.x = player.x;
   ball.z = player.z + (player.goalkeeper ? -ownGoalSign(player.team) * 0.72 : attackDirection(player.team) * 0.95);
   ball.y = player.goalkeeper ? 1.25 : 0.38;
