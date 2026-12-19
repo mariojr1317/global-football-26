@@ -618,11 +618,41 @@ function updatePossession(dt) {
     if (carrier.goalkeeper) {
       // The keeper's hand possession is legal only inside their own penalty area.
       if (isInsidePenaltyArea(carrier.team, carrier.x, carrier.z) && possessionTime > 1.0) {
-        const direction = attackDirection(carrier.team);
-        releaseBall(clamp(carrier.x * 0.12, -3.5, 3.5), 3.2, direction * 22, carrier.team);
-        announce("EL PORTERO DESPEJA");
+        // Prefer a short distribution to an available teammate instead of
+        // launching a blind clearance that hands possession to the opponent.
+        const outlets = teams[carrier.team].filter((player) => !player.goalkeeper);
+        const target = nearestPlayer(
+          outlets,
+          carrier.x * 0.35,
+          carrier.z - ownGoalSign(carrier.team) * 12
+        ).player;
+        if (target) {
+          const dx = target.x - carrier.x;
+          const dz = target.z - carrier.z;
+          const length = Math.max(1, Math.hypot(dx, dz));
+          releaseBall((dx / length) * 14, 3.0, (dz / length) * 14, carrier.team);
+        } else {
+          releaseBall(0, 3.0, attackDirection(carrier.team) * 14, carrier.team);
+        }
+        announce("EL PORTERO JUEGA CON UN COMPAÑERO");
       }
       return;
+    }
+
+    // A close AI defender can win the ball after sustained pressure. This
+    // prevents attackers from keeping possession while defenders just crowd them.
+    const opposingTeam = teams[carrier.team === 0 ? 1 : 0].filter((player) => !player.goalkeeper);
+    const nearestDefender = nearestPlayer(opposingTeam, carrier.x, carrier.z);
+    if (nearestDefender.player && nearestDefender.distance < 1.35) {
+      carrier.pressureTime = (carrier.pressureTime || 0) + dt;
+      if (carrier.pressureTime > 0.85) {
+        possession = nearestDefender.player;
+        possessionTime = 0;
+        announce("¡EL DEFENSOR RECUPERA EL BALÓN!");
+        return;
+      }
+    } else {
+      carrier.pressureTime = 0;
     }
 
     if (possession !== selectedPlayer && possessionTime > 2.1) {
