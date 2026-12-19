@@ -28,7 +28,7 @@
 
     <section class="match-info">
       <span class="live-dot"></span><span id="match-state">PARTIDO DE EXHIBICIÓN</span>
-      <span class="info-divider">•</span><span id="stadium-name">ESTADIO GLOBAL</span><label class="camera-picker">CÁMARA <select id="camera-view" aria-label="Perspectiva de cámara"><option value="broadcast">TV</option><option value="sideline">Lateral</option><option value="tactical">Cenital</option><option value="home-behind">Detrás local</option><option value="away-behind">Detrás visitante</option></select></label>
+      <span class="info-divider">•</span><span id="stadium-name">ESTADIO GLOBAL</span><label class="camera-picker">CÁMARA <select id="camera-view" aria-label="Perspectiva de cámara"><option value="broadcast">TV</option><option value="cooperative">Cooperativa</option><option value="pro">Pro</option><option value="dynamic">Dinámica</option></select></label>
     </section>
 
 
@@ -160,7 +160,7 @@
       <div class="menu-card compact-card">
         <div class="eyebrow">PARTIDO EN PAUSA</div>
         <h2>PAUSA</h2>
-        <p>El partido está detenido.</p>
+        <p>El partido está detenido.</p><div class="camera-settings"><label for="camera-height">ALTURA <input id="camera-height" type="range" min="70" max="145" value="100"></label><label for="camera-zoom">ZOOM <input id="camera-zoom" type="range" min="75" max="135" value="100"></label><label for="camera-area-turn">GIRO EN ÁREA <input id="camera-area-turn" type="range" min="0" max="100" value="50"></label></div>
         <button id="resume-button" class="primary-button" type="button">CONTINUAR <span>→</span></button>
         <button id="restart-button" class="secondary-button" type="button">REINICIAR PARTIDO</button>
       </div>
