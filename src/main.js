@@ -388,15 +388,31 @@ function makePlayer(team, number, x, z, goalkeeper = false) {
   const shirt = goalkeeper ? (team === 0 ? keeperHomeMaterial : keeperAwayMaterial) : (team === 0 ? homeMaterial : awayMaterial);
   const shorts = team === 0 ? homeShortsMaterial : awayShortsMaterial;
 
-  // Compact low-poly footballer silhouette with separate arms and lower legs.
-  const shirtMesh = addBox(0, 1.02, 0, 0.62, 0.86, 0.37, shirt, root);
-  const shortsMesh = addBox(0, 0.52, 0, 0.6, 0.3, 0.37, shorts, root);
-  addShape("sphere", root, 0, 1.68, 0, 0.31, 0.34, 0.31, skinMaterial);
-  addShape("sphere", root, 0, 1.83, -0.025, 0.32, 0.16, 0.32, hairMaterial);
-  addBox(-0.39, 1.02, 0, 0.17, 0.66, 0.2, shirt, root);
-  addBox(0.39, 1.02, 0, 0.17, 0.66, 0.2, shirt, root);
-  addBox(-0.17, 0.2, 0, 0.2, 0.48, 0.23, sockMaterial, root);
-  addBox(0.17, 0.2, 0, 0.2, 0.48, 0.23, sockMaterial, root);
+  // Anatomía más natural: torso redondeado, cuello, cabeza, mangas,
+  // pantalón corto, piernas separadas y botines. Se mantiene low-poly
+  // para que los 22 futbolistas funcionen en Chromebook.
+  const shirtMesh = addShape("capsule", root, 0, 1.12, 0, 0.49, 0.72, 0.34, shirt);
+  const shortsMesh = addShape("capsule", root, 0, 0.57, 0, 0.48, 0.36, 0.32, shorts);
+  addShape("cylinder", root, 0, 1.53, 0, 0.17, 0.18, 0.17, skinMaterial);
+  addShape("sphere", root, 0, 1.78, 0, 0.255, 0.29, 0.25, skinMaterial);
+  addShape("sphere", root, 0, 1.91, -0.025, 0.265, 0.15, 0.26, hairMaterial);
+
+  // Brazos ligeramente separados del torso, con manos visibles.
+  for (const side of [-1, 1]) {
+    const arm = addShape("capsule", root, side * 0.39, 1.08, 0, 0.16, 0.48, 0.16, shirt);
+    arm.setLocalEulerAngles(0, 0, side * -7);
+    addShape("sphere", root, side * 0.43, 0.78, 0, 0.105, 0.11, 0.105, skinMaterial);
+
+    // Muslos, medias y botines en piezas separadas para evitar la silueta de bloque.
+    addShape("capsule", root, side * 0.155, 0.34, 0, 0.17, 0.43, 0.17, shorts);
+    addShape("capsule", root, side * 0.16, 0.105, 0, 0.105, 0.31, 0.11, sockMaterial);
+    addShape("box", root, side * 0.16, 0.045, -0.105, 0.17, 0.09, 0.31, shoeMaterial);
+  }
+
+  // Cuello de camiseta y pequeñas franjas frontales para dar lectura de uniforme.
+  addBox(0, 1.43, 0.315, 0.18, 0.055, 0.025, shorts, root);
+  addBox(-0.19, 1.13, 0.337, 0.035, 0.43, 0.018, lineMaterial, root);
+  addBox(0.19, 1.13, 0.337, 0.035, 0.43, 0.018, lineMaterial, root);
 
   const role = goalkeeper ? "goalkeeper" : (number <= 5 ? "defender" : number <= 9 ? "midfielder" : "forward");
   return {
