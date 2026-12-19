@@ -1435,7 +1435,7 @@ const player = selectedPlayer || teams[0].find((p) => !p.goalkeeper) || null;
 const bx = ball.x + ball.vx * 0.42, bz = ball.z + ball.vz * 0.42;
 const speed = Math.hypot(ball.vx, ball.vz);
 const deadZone = cameraView === "cooperative" ? 5.8 : 3.8;
-const desiredTarget = {x:0,y:0,z:0};
+const desiredTarget = {x:0,y:1.1,z:0};
 if (cameraView === "pro" && player) {
  const direction = attackDirection(player.team);
  desiredTarget.x = player.x + ball.vx * 0.12;
@@ -1449,16 +1449,16 @@ if (cameraView === "pro" && player) {
 }
 const turnFactor=0.35+cameraSettings.areaTurn*1.3;
 if(Math.abs(bz)>30) desiredTarget.z += clamp((bz-cameraTarget.z)*0.08*turnFactor,-5,5);
-const baseHeight=cameraView==="cooperative"?118:cameraView==="pro"?39:cameraView==="dynamic"?48:91;
+const baseHeight=cameraView==="cooperative"?76:cameraView==="pro"?31:cameraView==="dynamic"?29:53;
 const height=baseHeight*cameraSettings.height, zoom=cameraSettings.zoom;
 let desiredPosition;
 if(cameraView==="pro" && player) {
  const direction=attackDirection(player.team);
  desiredPosition={x:player.x,y:height,z:player.z-direction*22*zoom};
 } else if(cameraView==="dynamic") {
- desiredPosition={x:desiredTarget.x,y:height,z:desiredTarget.z+59*zoom};
+ desiredPosition={x:desiredTarget.x,y:height,z:desiredTarget.z+37*zoom};
 } else {
- desiredPosition={x:desiredTarget.x+(cameraView==="cooperative"?145:112)*zoom,y:height,z:desiredTarget.z};
+ desiredPosition={x:desiredTarget.x+(cameraView==="cooperative"?104:78)*zoom,y:height,z:desiredTarget.z};
 }
 desiredPosition.y=Math.max(24,desiredPosition.y);
 desiredPosition.x=clamp(desiredPosition.x,-FIELD.halfW-120,FIELD.halfW+120);
@@ -1472,7 +1472,7 @@ cameraPosition.y+=(desiredPosition.y-cameraPosition.y)*alpha;
 cameraPosition.z+=(desiredPosition.z-cameraPosition.z)*alpha;
 camera.setPosition(cameraPosition.x,cameraPosition.y,cameraPosition.z);
 camera.lookAt(cameraTarget.x,cameraTarget.y,cameraTarget.z);
-camera.camera.fov=clamp(58/zoom,38,76);
+camera.camera.fov=clamp(51/zoom,36,68);
 cameraInitialized=true;
 }
 function updateComputerPlayers(dt) {
