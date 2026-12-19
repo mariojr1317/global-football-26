@@ -840,7 +840,7 @@ function buildScene() {
     shadowResolution: 1024,
     shadowType: pc.SHADOW_PCF3,
     normalOffsetBias: 0.035,
-    bias: 0.0008
+    shadowBias: 0.0008
   });
   app.root.addChild(sun);
   sun.setEulerAngles(48, 28, 0);
