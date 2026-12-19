@@ -28,7 +28,7 @@
 
     <section class="match-info">
       <span class="live-dot"></span><span id="match-state">PARTIDO DE EXHIBICIÓN</span>
-      <span class="info-divider">•</span><span id="stadium-name">ESTADIO GLOBAL</span>
+      <span class="info-divider">•</span><span id="stadium-name">ESTADIO GLOBAL</span><label class="camera-picker">CÁMARA <select id="camera-view" aria-label="Perspectiva de cámara"><option value="broadcast">TV</option><option value="sideline">Lateral</option><option value="tactical">Cenital</option><option value="home-behind">Detrás local</option><option value="away-behind">Detrás visitante</option></select></label>
     </section>
 
     <canvas id="minimap" class="minimap" width="180" height="118" aria-label="Minimapa del campo"></canvas>
@@ -48,7 +48,7 @@
       <span><kbd>X</kbd> PASE</span>
       <span><kbd>C</kbd> PASE AL HUECO</span>
       <span><kbd>Q</kbd> CAMBIAR</span>
-      <span><kbd>E</kbd> PRESIONAR</span>
+      <span><kbd>E</kbd> PRESIONAR</span><span><kbd>F</kbd> ENTRADA FUERTE</span><span><kbd>V</kbd> CÁMARA</span>
     </section>
 
     <section id="touch-controls" class="touch-controls" aria-label="Controles táctiles">
@@ -61,6 +61,8 @@
         <button type="button" data-action="pass" class="touch-action">PASE</button>
         <button type="button" data-action="through" class="touch-action">HUECO</button>
         <button type="button" data-action="switch" class="touch-action">CAMBIAR</button>
+        <button type="button" data-action="tackle" class="touch-action">ROBAR</button>
+        <button type="button" data-action="foul" class="touch-action">ENTRADA</button>
       </div>
     </section>
 
