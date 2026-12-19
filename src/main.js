@@ -142,6 +142,8 @@ let ballEntity;
 let camera;
 let cameraFrame = null;
 let stadiumLookShader = null;
+let visibleSunDisc = null;
+let visibleSunGlow = null;
 let homeMaterial;
 let awayMaterial;
 let keeperHomeMaterial;
@@ -151,10 +153,15 @@ let darkMaterial;
 let skinMaterial;
 let ballMaterial;
 
-function material(r, g, b, roughness = 0.8) {
+function material(r, g, b, roughness = 0.8, metalness = 0) {
   const m = new pc.StandardMaterial();
   m.diffuse.set(r, g, b);
+  // Use PlayCanvas' physically based metalness/gloss workflow.
+  m.useMetalness = true;
+  m.metalness = metalness;
+  m.gloss = clamp(1 - roughness, 0.04, 0.96);
   m.shininess = Math.max(5, (1 - roughness) * 100);
+  m.useSkybox = true;
   m.update();
   return m;
 }
@@ -186,7 +193,7 @@ function initializeMaterials() {
   lineMaterial = material(0.96, 0.98, 0.94, 0.58);
   standMaterial = material(0.055, 0.085, 0.095, 0.92);
   standSeatMaterial = material(0.12, 0.19, 0.18, 0.82);
-  goalMaterial = material(0.96, 0.97, 0.94, 0.42);
+  goalMaterial = material(0.82, 0.85, 0.84, 0.3, 0.58);
   pitchEdgeMaterial = material(0.025, 0.12, 0.055, 0.98);
   adBoardMaterial = material(0.025, 0.22, 0.17, 0.58);
   roofDetailMaterial = material(0.075, 0.11, 0.12, 0.86);
@@ -197,7 +204,7 @@ function initializeMaterials() {
   skinMaterial = material(0.72, 0.49, 0.34);
   hairMaterial = material(0.075, 0.055, 0.035);
   shoeMaterial = material(0.025, 0.03, 0.035);
-  ballMaterial = material(0.94, 0.95, 0.88);
+  ballMaterial = material(0.94, 0.95, 0.88, 0.34);
   darkPanelMaterial = material(0.07, 0.08, 0.075);
   refereeMaterial = material(0.035, 0.045, 0.04);
   darkMaterial = material(0.035,0.045,0.04);
@@ -224,7 +231,7 @@ function loadPitchTexture() {
   app.assets.load(grass);
 }
 
-function addShape(type, parent, x, y, z, sx, sy, sz, mat) {
+function addShape(type, parent, x, y, z, sx, sy, sz, mat, castShadows = false) {
   const entity = new pc.Entity();
   entity.addComponent("render", { type: type });
   if (parent) parent.addChild(entity);
@@ -232,15 +239,14 @@ function addShape(type, parent, x, y, z, sx, sy, sz, mat) {
   entity.setLocalPosition(x, y, z);
   entity.setLocalScale(sx, sy, sz);
   if (mat) entity.render.material = mat;
-  // Static scenery receives shadows but does not cast them by default;
-  // this keeps shadow-map cost low on Chromebook-class GPUs.
-  entity.render.castShadows = false;
+  // Only selected silhouettes cast shadows; all visible surfaces can receive them.
+  entity.render.castShadows = castShadows;
   entity.render.receiveShadows = true;
   return entity;
 }
 
-function addBox(x, y, z, sx, sy, sz, mat, parent = null) {
-  return addShape("box", parent, x, y, z, sx, sy, sz, mat);
+function addBox(x, y, z, sx, sy, sz, mat, parent = null, castShadows = false) {
+  return addShape("box", parent, x, y, z, sx, sy, sz, mat, castShadows);
 }
 
 function addSegment(x1, z1, x2, z2, mat = lineMaterial, thickness = 0.13) {
@@ -327,9 +333,9 @@ function buildStadium() {
   // Goals at both ends with posts, crossbars and a simple rear net frame.
   [-1, 1].forEach((side) => {
     const z = side * 52.9;
-    addBox(-3.66, 1.22, z, 0.19, 2.44, 0.19, goalMaterial);
-    addBox(3.66, 1.22, z, 0.19, 2.44, 0.19, goalMaterial);
-    addBox(0, 2.44, z, 7.5, 0.18, 0.18, goalMaterial);
+    addBox(-3.66, 1.22, z, 0.19, 2.44, 0.19, goalMaterial, null, true);
+    addBox(3.66, 1.22, z, 0.19, 2.44, 0.19, goalMaterial, null, true);
+    addBox(0, 2.44, z, 7.5, 0.18, 0.18, goalMaterial, null, true);
     addBox(0, 1.15, z + side * 2.3, 7.25, 0.08, 0.08, goalMaterial);
     addBox(-3.66, 1.15, z + side * 2.3, 0.08, 2.3, 0.08, goalMaterial);
     addBox(3.66, 1.15, z + side * 2.3, 0.08, 2.3, 0.08, goalMaterial);
@@ -786,6 +792,43 @@ function buildBall() {
 }
 
 
+function loadStadiumEnvironment() {
+  // 1K Poly Haven HDRI: a real midday sky with a bright sun and cloud light.
+  // The asset is optional; if it cannot load, the lightweight sky fallback remains.
+  try {
+    if (!pc.EnvLighting || !pc.EnvLighting.generateSkyboxCubemap) return;
+    const hdri = new pc.Asset("stadium-day-hdri", "texture", {
+      url: "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/1k/kloofendal_48d_partly_cloudy_puresky_1k.hdr"
+    }, {
+      mipmaps: false,
+      minFilter: pc.FILTER_LINEAR,
+      magFilter: pc.FILTER_LINEAR
+    });
+    app.assets.add(hdri);
+    hdri.once("load", () => {
+      try {
+        const texture = hdri.resource;
+        const skybox = pc.EnvLighting.generateSkyboxCubemap(texture);
+        const lighting = pc.EnvLighting.generateLightingSource(texture);
+        const envAtlas = pc.EnvLighting.generateAtlas(lighting);
+        lighting.destroy();
+        app.scene.skybox = skybox;
+        app.scene.envAtlas = envAtlas;
+        app.scene.skyboxIntensity = 0.9;
+        app.scene.skyboxMip = 0;
+        if (visibleSunDisc) visibleSunDisc.enabled = false;
+        if (visibleSunGlow) visibleSunGlow.enabled = false;
+      } catch (error) {
+        console.warn("No se pudo preparar el cielo HDR; se conserva la iluminación base.", error);
+      }
+    });
+    hdri.once("error", () => console.warn("No se pudo descargar el cielo HDR; se conserva el cielo de respaldo."));
+    app.assets.load(hdri);
+  } catch (error) {
+    console.warn("El entorno HDR no está disponible en este dispositivo.", error);
+  }
+}
+
 function installStadiumShaders() {
   // One lightweight compose pass: cinematic contrast, natural grass color
   // and a very soft edge vignette. No blur or multi-pass sampling.
@@ -795,6 +838,8 @@ function installStadiumShaders() {
       return;
     }
     cameraFrame = new pc.CameraFrame(app, camera.camera);
+    cameraFrame.rendering.toneMapping = pc.TONEMAP_ACES;
+    cameraFrame.rendering.gammaCorrection = pc.GAMMA_SRGB;
     const glsl = `
       vec3 applyStadiumLook(vec3 color, vec2 uv) {
         vec3 graded = clamp((color - vec3(0.5)) * 1.055 + vec3(0.5), 0.0, 1.0);
@@ -864,7 +909,7 @@ function buildScene() {
   sunDiscMaterial.emissiveIntensity = 2.0;
   sunDiscMaterial.useLighting = false;
   sunDiscMaterial.update();
-  const sunDisc = new pc.Entity("visible-sun-disc");
+  const sunDisc = visibleSunDisc = new pc.Entity("visible-sun-disc");
   sunDisc.addComponent("render", { type: "sphere" });
   sunDisc.render.material = sunDiscMaterial;
   sunDisc.render.castShadows = false;
@@ -881,7 +926,7 @@ function buildScene() {
   sunGlowMaterial.depthWrite = false;
   sunGlowMaterial.useLighting = false;
   sunGlowMaterial.update();
-  const sunGlow = new pc.Entity("visible-sun-glow");
+  const sunGlow = visibleSunGlow = new pc.Entity("visible-sun-glow");
   sunGlow.addComponent("render", { type: "sphere" });
   sunGlow.render.material = sunGlowMaterial;
   sunGlow.render.castShadows = false;
@@ -890,6 +935,7 @@ function buildScene() {
   camera.addChild(sunGlow);
 
   installStadiumShaders();
+  loadStadiumEnvironment();
   applyCameraView();
 
   loadPitchTexture();
