@@ -668,7 +668,7 @@ function assessPassLane(from, to, defenders, blockRadius = 1.85) {
 
   for (const defender of defenders) {
     const projection = ((defender.x - from.x) * dx + (defender.z - from.z) * dz) / lengthSquared;
-    if (projection < 0.08 || projection > 0.92) continue;
+    if (projection < 0.05 || projection > 0.97) continue;
     const nearestX = from.x + dx * projection;
     const nearestZ = from.z + dz * projection;
     const laneDistance = Math.hypot(defender.x - nearestX, defender.z - nearestZ);
@@ -1221,12 +1221,8 @@ function updateRivalPossessionDecision(carrier, dt) {
     return;
   }
 
-  // If no safe pass exists, carry the ball into the most promising open lane.
-  // Do not stand still or force a pass into a defender.
-  const dribbleTarget = findRivalDribbleTarget(carrier, opponents);
-  if (dribbleTarget) {
-    movePlayerToward(carrier, dribbleTarget.x, dribbleTarget.z, pressured ? 4.7 : 5.4, dt);
-  }
+  // If every passing lane is blocked, the movement AI keeps carrying
+  // the ball toward the best available dribbling corridor. Do not force a pass.
 }
 function attachBallToPlayer(p, dt) {
   const direction = attackDirection(p.team);
