@@ -104,6 +104,10 @@ const BALL_GROUND_FRICTION = 0.998;
 const BALL_EFFECTIVE_DRAG = 0.24;
 let matchDurationSeconds = 360;
 let cameraView = "broadcast";
+const cameraSettings = {height:1,zoom:1,areaTurn:0.5};
+let cameraTarget={x:0,y:0,z:0};
+let cameraPosition={x:0,y:112,z:104};
+let cameraInitialized=false;
 let foulCooldown = 0;
 let penaltyKickActive = false;
 let penaltyDoubleTouchKicker = null;
@@ -1425,20 +1429,52 @@ function isInsidePenaltyArea(team, x, z) {
   );
 }
 
-function applyCameraView() {
-  if (!camera) return;
-  // Keep every gameplay camera above the stadium roof so stands, roof pieces,
-  // floodlights and advertising structures never cross the pitch view.
-  let position = [0, 145, 0];
-  const target = [0, 0, 0];
-  if (cameraView === "sideline") position = [0, 132, 24];
-  else if (cameraView === "tactical") position = [0, 155, 0];
-  else if (cameraView === "home-behind") position = [0, 138, 30];
-  else if (cameraView === "away-behind") position = [0, 138, -30];
-  camera.setPosition(position[0], position[1], position[2]);
-  camera.lookAt(target[0], target[1], target[2]);
+function applyCameraView(dt = 0.05) {
+if (!camera) return;
+const player = selectedPlayer || teams[0].find((p) => !p.goalkeeper) || null;
+const bx = ball.x + ball.vx * 0.42, bz = ball.z + ball.vz * 0.42;
+const speed = Math.hypot(ball.vx, ball.vz);
+const deadZone = cameraView === "cooperative" ? 5.8 : 3.8;
+const desiredTarget = {x:0,y:0,z:0};
+if (cameraView === "pro" && player) {
+ const direction = attackDirection(player.team);
+ desiredTarget.x = player.x + ball.vx * 0.12;
+ desiredTarget.z = player.z + direction * 13;
+} else {
+ const dx = bx-cameraTarget.x, dz = bz-cameraTarget.z;
+ desiredTarget.x = Math.abs(dx)>deadZone ? cameraTarget.x+dx*0.42 : cameraTarget.x;
+ desiredTarget.z = Math.abs(dz)>deadZone ? cameraTarget.z+dz*0.42 : cameraTarget.z;
+ desiredTarget.x = clamp(desiredTarget.x,-FIELD.halfW+8,FIELD.halfW-8);
+ desiredTarget.z = clamp(desiredTarget.z,-FIELD.halfL+13,FIELD.halfL-13);
 }
-
+const turnFactor=0.35+cameraSettings.areaTurn*1.3;
+if(Math.abs(bz)>30) desiredTarget.z += clamp((bz-cameraTarget.z)*0.08*turnFactor,-5,5);
+const baseHeight=cameraView==="cooperative"?118:cameraView==="pro"?39:cameraView==="dynamic"?48:91;
+const height=baseHeight*cameraSettings.height, zoom=cameraSettings.zoom;
+let desiredPosition;
+if(cameraView==="pro" && player) {
+ const direction=attackDirection(player.team);
+ desiredPosition={x:player.x,y:height,z:player.z-direction*22*zoom};
+} else if(cameraView==="dynamic") {
+ desiredPosition={x:desiredTarget.x,y:height,z:desiredTarget.z+59*zoom};
+} else {
+ desiredPosition={x:desiredTarget.x,y:height,z:desiredTarget.z+(cameraView==="cooperative"?116:91)*zoom};
+}
+desiredPosition.y=Math.max(24,desiredPosition.y);
+desiredPosition.x=clamp(desiredPosition.x,-FIELD.halfW-12,FIELD.halfW+12);
+desiredPosition.z=clamp(desiredPosition.z,-FIELD.halfL-36,FIELD.halfL+36);
+const alpha=cameraInitialized?1-Math.exp(-Math.max(0.001,dt)*(speed>13?2.1:3.2)):1;
+cameraTarget.x+=(desiredTarget.x-cameraTarget.x)*alpha;
+cameraTarget.y+=(desiredTarget.y-cameraTarget.y)*alpha;
+cameraTarget.z+=(desiredTarget.z-cameraTarget.z)*alpha;
+cameraPosition.x+=(desiredPosition.x-cameraPosition.x)*alpha;
+cameraPosition.y+=(desiredPosition.y-cameraPosition.y)*alpha;
+cameraPosition.z+=(desiredPosition.z-cameraPosition.z)*alpha;
+camera.setPosition(cameraPosition.x,cameraPosition.y,cameraPosition.z);
+camera.lookAt(cameraTarget.x,cameraTarget.y,cameraTarget.z);
+camera.camera.fov=clamp(58/zoom,38,76);
+cameraInitialized=true;
+}
 function updateComputerPlayers(dt) {
   // Home support players are controlled by a separate routine. The rival
   // squad has its own independent AI below and never reads selectedPlayer.
@@ -2180,8 +2216,9 @@ function finishMatch() {
 }
 
 function cycleCameraView() {
-  const views = ["broadcast", "sideline", "tactical", "home-behind", "away-behind"];
+  const views = ["broadcast", "cooperative", "pro", "dynamic"];
   cameraView = views[(views.indexOf(cameraView) + 1) % views.length];
+  cameraInitialized = false;
   const select = $("camera-view");
   if (select) select.value = cameraView;
   applyCameraView();
@@ -2205,7 +2242,7 @@ function updateGame(dt) {
     updateOfficials(dt);
     updateCrowd(dt);
     ballEntity.setPosition(ball.x,ball.y,ball.z);
-    applyCameraView();
+    applyCameraView(dt);
     updateClock();
     drawMinimap();
     updatePlayerHud();
@@ -2220,7 +2257,7 @@ function updateGame(dt) {
 
   ballEntity.setPosition(ball.x, ball.y, ball.z);
   ballEntity.rotate(dt * (ball.vz * 1.3), 0, dt * (ball.vx * 1.3));
-  applyCameraView();
+  applyCameraView(dt);
 
   updateClock();
   if (announcementUntil > 0 && elapsed > announcementUntil) {
@@ -2353,7 +2390,8 @@ function bindControls() {
   });
 
   const cameraSelect = $("camera-view");
-  if (cameraSelect) cameraSelect.addEventListener("change", () => { cameraView = cameraSelect.value; applyCameraView(); });
+  if (cameraSelect) cameraSelect.addEventListener("change", () => { cameraView = cameraSelect.value; cameraInitialized = false; applyCameraView(); });
+  [["camera-height","height"],["camera-zoom","zoom"],["camera-area-turn","areaTurn"]].forEach(([id,key]) => { const control=$(id); if(control) control.addEventListener("input",()=>{cameraSettings[key]=Number(control.value)/100;cameraInitialized=false;applyCameraView();}); });
   $("quick-mode-button").addEventListener("click", () => setStartMode("quick"));
   $("worldcup-mode-button").addEventListener("click", () => setStartMode("worldcup"));
   $("worldcup-start-button").addEventListener("click", startWorldCup);
