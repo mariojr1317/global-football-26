@@ -112,6 +112,7 @@ function initializeMaterials() {
   ballMaterial = material(0.94, 0.95, 0.88);
   darkPanelMaterial = material(0.07, 0.08, 0.075);
   refereeMaterial = material(0.035, 0.045, 0.04);
+  darkMaterial = material(0.035,0.045,0.04);
   flagMaterial = material(0.95, 0.14, 0.08);
   yellowCardMaterial = material(1, 0.82, 0.05);
   redCardMaterial = material(0.88, 0.035, 0.025);
@@ -1371,7 +1372,7 @@ function updateRivalTeamAI(dt) {
       if (player === rivalCarrier) {
         const dribbleTarget = findRivalDribbleTarget(
           player,
-          teams[0].filter((opponent) => !opponent.goalkeeper)
+          teams[0].filter((opponent) => !opponent.goalkeeper && !opponent.sentOff)
         );
         if (dribbleTarget) {
           tx = dribbleTarget.x;
@@ -1454,7 +1455,7 @@ function updateRivalPossessionDecision(carrier, dt) {
 
   const direction = attackDirection(1);
   const goalDistance = Math.abs(direction * FIELD.halfL - carrier.z);
-  const opponents = teams[0];
+  const opponents = teams[0].filter((p) => !p.sentOff);
   const nearestOpponent = nearestPlayer(opponents.filter((p) => !p.goalkeeper), carrier.x, carrier.z);
   const shotTarget = chooseRivalShotTarget(carrier, opponents);
   const shootingRange = goalDistance < 22 && Math.abs(carrier.x) < 19;
