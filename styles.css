@@ -244,3 +244,12 @@ h2 { font-size: 43px; }
   .audio-controls { top:94px; right:10px; padding:6px 7px; gap:5px; }
   .audio-controls input { width:58px; }
 }
+
+
+/* Balanced realistic presentation */
+#game-canvas { background: linear-gradient(#91b7c5 0%, #557c76 56%, #173c2c 100%); }
+.match-info, .minimap, .discipline-summary, .player-hud, .desktop-controls {
+  box-shadow: 0 8px 24px rgba(0,0,0,.24);
+}
+.scoreboard { backdrop-filter: blur(7px); }
+.icon-button, .touch-key, .touch-action { box-shadow: 0 3px 10px rgba(0,0,0,.22); }
