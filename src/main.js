@@ -1068,7 +1068,7 @@ function updateRivalPossessionDecision(carrier, dt) {
   const defenders = teams[0].filter((player) => !player.goalkeeper);
   const nearestDefender = nearestPlayer(defenders, carrier.x, carrier.z);
   const goalTarget = { x: 0, z: direction * FIELD.halfL };
-  const shotLane = assessPassLane(carrier, goalTarget, defenders, 2.25);
+  const shotLane = assessPassLane(carrier, goalTarget, teams[0], 2.6);
   const shootingLane = goalDistance < 25 && Math.abs(carrier.x) < 21;
   const clearShot = shootingLane && !shotLane.blocked
     && nearestDefender.distance > 2.0 && possessionTime > 0.75;
@@ -1098,6 +1098,9 @@ function updateRivalPossessionDecision(carrier, dt) {
     if (lane.blocked) continue;
 
     const distanceFromDefender = nearestPlayer(defenders, mate.x, mate.z).distance;
+    // Avoid sending a pass to a receiver who is physically crowded at the
+    // moment of reception; their off-ball run should create more separation.
+    if (distanceFromDefender < 2.4) continue;
     const score = distanceToMate - Math.min(Math.max(0, forward), 18) * 0.3
       - Math.min(distanceFromDefender, 12) * 0.32
       - Math.min(lane.closest, 8) * 0.42
