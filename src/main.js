@@ -653,6 +653,96 @@ function nearestPlayer(list, x, z) {
   return { player: result, distance: best };
 }
 
+// Measure how close an opponent is to the straight passing lane. Only
+// defenders between the passer and receiver can intercept this pass.
+function assessPassLane(from, to, defenders, blockRadius = 1.85) {
+  const dx = to.x - from.x;
+  const dz = to.z - from.z;
+  const lengthSquared = dx * dx + dz * dz;
+  let closest = Infinity;
+  let blocker = null;
+
+  if (lengthSquared < 0.01) return { blocked: true, closest: 0, blocker: null };
+
+  for (const defender of defenders) {
+    const projection = ((defender.x - from.x) * dx + (defender.z - from.z) * dz) / lengthSquared;
+    if (projection < 0.08 || projection > 0.92) continue;
+    const nearestX = from.x + dx * projection;
+    const nearestZ = from.z + dz * projection;
+    const laneDistance = Math.hypot(defender.x - nearestX, defender.z - nearestZ);
+    if (laneDistance < closest) {
+      closest = laneDistance;
+      blocker = defender;
+    }
+  }
+
+  return { blocked: closest < blockRadius, closest, blocker };
+}
+
+// A marked receiver does not stand still waiting for a pass. They look for
+// a new pocket of space with a clear lane back to the ball carrier.
+function findRivalSupportRun(player, carrier, defenders, teammates) {
+  if (!carrier || player === carrier) return null;
+
+  const marker = nearestPlayer(defenders, player.x, player.z);
+  const currentLane = assessPassLane(carrier, player, defenders);
+  const isMarked = marker.distance < 6.8 || currentLane.blocked;
+
+  if (!isMarked) {
+    player.aiRunTarget = null;
+    return null;
+  }
+
+  // Keep a chosen run briefly to stop the player oscillating between options.
+  if (player.aiRunTarget && elapsed < player.aiRunUntil) {
+    const lane = assessPassLane(carrier, player.aiRunTarget, defenders, 1.7);
+    if (!lane.blocked) return player.aiRunTarget;
+  }
+
+  const direction = attackDirection(1);
+  const options = [
+    [-11, 9], [11, 9], [-9, 3], [9, 3],
+    [-13, -2], [13, -2], [0, 12], [0, -5]
+  ];
+  let best = null;
+  let bestScore = -Infinity;
+
+  for (const [offsetX, offsetZ] of options) {
+    const candidate = {
+      x: clamp(player.x + offsetX, -FIELD.halfW + 3, FIELD.halfW - 3),
+      z: clamp(player.z + offsetZ * direction, -FIELD.halfL + 4, FIELD.halfL - 4)
+    };
+    const lane = assessPassLane(carrier, candidate, defenders, 1.9);
+    const nearestOpponent = nearestPlayer(defenders, candidate.x, candidate.z);
+    const nearestMate = nearestPlayer(
+      teammates.filter((mate) => mate !== player && mate !== carrier),
+      candidate.x,
+      candidate.z
+    );
+    const runDistance = Math.hypot(candidate.x - player.x, candidate.z - player.z);
+    const carrierDistance = Math.hypot(candidate.x - carrier.x, candidate.z - carrier.z);
+    const forwardRun = (candidate.z - player.z) * direction;
+
+    let score = Math.min(nearestOpponent.distance, 13) * 1.25;
+    score += lane.blocked ? -11 : 8 + Math.min(lane.closest, 8) * 0.35;
+    score += Math.min(nearestMate.distance, 10) * 0.28;
+    score += Math.min(forwardRun, 12) * 0.22;
+    score -= carrierDistance * 0.16;
+    score -= runDistance * 0.12;
+
+    if (score > bestScore) {
+      bestScore = score;
+      best = candidate;
+    }
+  }
+
+  if (best) {
+    player.aiRunTarget = best;
+    player.aiRunUntil = elapsed + 1.25;
+  }
+  return best;
+}
+
 function movePlayerToward(p, targetX, targetZ, speed, dt) {
   const dx = targetX - p.x;
   const dz = targetZ - p.z;
@@ -915,7 +1005,20 @@ function updateRivalTeamAI(dt) {
         const laneShift = player.number % 2 === 0 ? 3.5 : -3.5;
         tx = clamp(player.homeX * 0.62 + rivalCarrier.x * 0.38 + laneShift, -30, 30);
         tz = clamp(player.homeZ + direction * advance, -FIELD.halfL + 3, FIELD.halfL - 3);
-        speed = player.role === "forward" ? 4.7 : 3.9;
+
+        const supportRun = findRivalSupportRun(
+          player,
+          rivalCarrier,
+          teams[0].filter((opponent) => !opponent.goalkeeper),
+          outfield
+        );
+        if (supportRun) {
+          tx = supportRun.x;
+          tz = supportRun.z;
+          speed = 5.4;
+        } else {
+          speed = player.role === "forward" ? 4.7 : 3.9;
+        }
       }
     } else if (defending) {
       if (pressers.has(player) && ranked[0] && ranked[0].player === player) {
@@ -957,16 +1060,18 @@ function updateRivalTeamAI(dt) {
 }
 
 function updateRivalPossessionDecision(carrier) {
-  // Automatic decisions: this routine is called from the game loop while the
-  // rival has possession. It never waits for a user key or button.
+  // Automatic rival decisions: evaluate shooting and passing lanes every frame.
   if (!carrier || carrier.team !== 1 || possession !== carrier || possessionTime < 0.45) return;
 
   const direction = attackDirection(1);
   const goalDistance = Math.abs(direction * FIELD.halfL - carrier.z);
   const defenders = teams[0].filter((player) => !player.goalkeeper);
   const nearestDefender = nearestPlayer(defenders, carrier.x, carrier.z);
+  const goalTarget = { x: 0, z: direction * FIELD.halfL };
+  const shotLane = assessPassLane(carrier, goalTarget, defenders, 2.25);
   const shootingLane = goalDistance < 25 && Math.abs(carrier.x) < 21;
-  const clearShot = shootingLane && nearestDefender.distance > 2.0 && possessionTime > 0.75;
+  const clearShot = shootingLane && !shotLane.blocked
+    && nearestDefender.distance > 2.0 && possessionTime > 0.75;
 
   if (clearShot) {
     const aimX = clamp(-carrier.x * 0.2, -4.5, 4.5);
@@ -982,12 +1087,20 @@ function updateRivalPossessionDecision(carrier) {
   const mates = teams[1].filter((player) => player !== carrier && !player.goalkeeper);
   let target = null;
   let bestScore = Infinity;
+
   for (const mate of mates) {
     const forward = (mate.z - carrier.z) * direction;
     const distanceToMate = Math.hypot(mate.x - carrier.x, mate.z - carrier.z);
+    if (distanceToMate < 4 || distanceToMate > 34) continue;
+
+    // Never force a pass through an opponent standing in the passing lane.
+    const lane = assessPassLane(carrier, mate, defenders, 1.9);
+    if (lane.blocked) continue;
+
     const distanceFromDefender = nearestPlayer(defenders, mate.x, mate.z).distance;
     const score = distanceToMate - Math.min(Math.max(0, forward), 18) * 0.3
-      - Math.min(distanceFromDefender, 10) * 0.24
+      - Math.min(distanceFromDefender, 12) * 0.32
+      - Math.min(lane.closest, 8) * 0.42
       + (forward < -5 ? 5 : 0);
     if (score < bestScore) {
       bestScore = score;
@@ -995,12 +1108,26 @@ function updateRivalPossessionDecision(carrier) {
     }
   }
 
-  if (!target) return;
+  // If every lane is blocked, keep possession and let support players move
+  // until a passing lane opens. Do not pass directly into an opponent.
+  if (!target) {
+    if (possessionTime > 3.2 && pressured && nearestDefender.player) {
+      const awayX = carrier.x - nearestDefender.player.x;
+      const awayZ = carrier.z - nearestDefender.player.z;
+      const length = Math.max(1, Math.hypot(awayX, awayZ));
+      const dribbleX = clamp(carrier.x + awayX / length * 4.5, -FIELD.halfW + 2, FIELD.halfW - 2);
+      const dribbleZ = clamp(carrier.z + direction * 3.0, -FIELD.halfL + 3, FIELD.halfL - 3);
+      // This small carrier movement preserves possession while opening a new angle.
+      movePlayerToward(carrier, dribbleX, dribbleZ, 3.8, 0.12);
+    }
+    return;
+  }
+
   const dx = target.x - carrier.x;
   const dz = target.z - carrier.z;
   const length = Math.max(1, Math.hypot(dx, dz));
   releaseBall(dx / length * 17, 1.0, dz / length * 17, 1);
-  announce("PASE AUTOMÁTICO DE LA IA RIVAL");
+  announce("PASE AUTOMÁTICO: LÍNEA DESPEJADA");
 }
 function attachBallToPlayer(p, dt) {
   const direction = attackDirection(p.team);
@@ -1148,7 +1275,7 @@ function updatePossession(dt) {
     if (nearestDefender.player && nearestDefender.distance < 1.35) {
       carrier.pressureTime = (carrier.pressureTime || 0) + dt;
       // Give the CPU a fair window to execute its own pass/shot decision.
-      const recoveryTime = carrier.team === 1 ? 2.1 : 0.95;
+      const recoveryTime = carrier.team === 1 ? 2.5 : 0.95;
       if (carrier.pressureTime > recoveryTime) {
         givePossession(nearestDefender.player, "¡EL DEFENSOR RECUPERA EL BALÓN!");
         return;
