@@ -276,15 +276,37 @@ function buildStadium() {
     addShape("cylinder", null, 0, 0.085, side * 41.5, 0.17, 0.025, 0.17, lineMaterial);
   });
 
-  // Simple original stadium structure.
-  addBox(-40.5, 3.1, 0, 5.5, 6.2, 119, standMaterial);
-  addBox(40.5, 3.1, 0, 5.5, 6.2, 119, standMaterial);
-  addBox(0, 3.1, -59.3, 87, 6.2, 5, standMaterial);
-  addBox(0, 3.1, 59.3, 87, 6.2, 5, standMaterial);
-  addBox(-40.5, 6.35, 0, 5.8, 0.28, 119, standSeatMaterial);
-  addBox(40.5, 6.35, 0, 5.8, 0.28, 119, standSeatMaterial);
-  addBox(0, 6.35, -59.3, 87, 0.28, 5.2, standSeatMaterial);
-  addBox(0, 6.35, 59.3, 87, 0.28, 5.2, standSeatMaterial);
+  // Large oval arena: three curved seating tiers made from low-poly segments.
+  const addOvalRing = (radiusX, radiusZ, y, height, radialWidth, mat, segments = 48) => {
+    for (let i = 0; i < segments; i++) {
+      const a1 = (i / segments) * Math.PI * 2;
+      const a2 = ((i + 1) / segments) * Math.PI * 2;
+      const x1 = Math.cos(a1) * radiusX;
+      const z1 = Math.sin(a1) * radiusZ;
+      const x2 = Math.cos(a2) * radiusX;
+      const z2 = Math.sin(a2) * radiusZ;
+      const dx = x2 - x1;
+      const dz = z2 - z1;
+      const length = Math.hypot(dx, dz);
+      const segment = addBox((x1+x2)/2, y, (z1+z2)/2,
+        radialWidth, height, length + 0.42, mat);
+      segment.setEulerAngles(0, Math.atan2(dx, dz) * 180 / Math.PI, 0);
+    }
+  };
+  addOvalRing(44.2, 59.0, 2.0, 2.5, 4.4, standMaterial);
+  addOvalRing(48.2, 63.2, 4.75, 2.6, 4.4, standSeatMaterial);
+  addOvalRing(52.2, 67.5, 7.5, 2.6, 4.4, standMaterial);
+  // Dark upper fascia and roof rim create the enclosed arena silhouette.
+  addOvalRing(55.0, 70.2, 9.25, 0.55, 2.6, roofDetailMaterial);
+  addOvalRing(54.2, 69.4, 10.25, 0.3, 1.6, standSeatMaterial);
+  // Repeating outer support ribs add stadium scale without expensive geometry.
+  for (let i = 0; i < 24; i++) {
+    const angle = (i / 24) * Math.PI * 2;
+    const x = Math.cos(angle) * 55.2;
+    const z = Math.sin(angle) * 70.4;
+    const rib = addBox(x, 5.9, z, 0.55, 11.5, 0.75, roofDetailMaterial);
+    rib.setEulerAngles(0, -angle * 180 / Math.PI, 0);
+  }
 
   // Goals at both ends with posts, crossbars and a simple rear net frame.
   [-1, 1].forEach((side) => {
@@ -331,11 +353,13 @@ function buildStadium() {
   addBox(0, 7.05, -59.3, 87, 0.18, 5.2, roofDetailMaterial);
   addBox(0, 7.05, 59.3, 87, 0.18, 5.2, roofDetailMaterial);
 
-  // A few soft floodlight poles to give the arena depth.
+  // Roof-mounted floodlight banks around the four main corners.
   [-1, 1].forEach((side) => {
     [-1, 1].forEach((end) => {
-      const pole = addBox(side * 44, 11, end * 48, 0.42, 22, 0.42, standSeatMaterial);
-      addBox(side * 44, 22.2, end * 48, 4.3, 0.45, 1.2, goalMaterial);
+      const x = side * 43;
+      const z = end * 57;
+      addBox(x, 10.8, z, 7.2, 0.38, 2.0, goalMaterial);
+      addBox(x, 11.15, z, 6.5, 0.12, 1.45, roofDetailMaterial);
     });
   });
 }
@@ -795,36 +819,28 @@ function allPlayers() {
 function buildCrowd() {
   crowdMembers = [];
   crowdMaterials = [
-    material(0.78,0.13,0.12), material(0.12,0.28,0.78),
-    material(0.9,0.82,0.65), material(0.12,0.58,0.32),
-    material(0.8,0.8,0.82), material(0.72,0.38,0.12),
-    material(0.36,0.18,0.58), material(0.1,0.1,0.12)
+    material(0.62,0.12,0.1), material(0.08,0.2,0.58),
+    material(0.82,0.76,0.62), material(0.08,0.42,0.22),
+    material(0.72,0.72,0.7), material(0.68,0.29,0.08),
+    material(0.28,0.12,0.48), material(0.055,0.06,0.07)
   ];
-  const addSpectator = (x,y,z,index) => {
-    const entity = addShape("sphere", null, x, y, z, 0.32, 0.43, 0.3,
-      crowdMaterials[index % crowdMaterials.length]);
-    crowdMembers.push({entity,x,y,z,phase:index*1.71,amplitude:0.045+(index%4)*0.018});
-  };
-  let index=0;
-  // Spectators are placed on the pitch-facing side of the stand walls.
-  // Previously they were embedded inside the solid stands and were invisible.
-  for (const side of [-1,1]) {
-    for (let row=0;row<3;row++) {
-      for (let col=0;col<18;col++) {
-        addSpectator(side*(35.0+row*0.82),4.05+row*0.72,-48+col*(96/17),index++);
-      }
-    }
-  }
-  // Visible spectators on the inner edge of both end stands.
-  for (const side of [-1,1]) {
-    for (let row=0;row<2;row++) {
-      for (let col=0;col<12;col++) {
-        addSpectator(-32+col*(64/11),4.35+row*0.62,side*(54.0+row*0.72),index++);
-      }
+  let index = 0;
+  // Two continuous spectator tiers follow the oval shape of the stadium.
+  for (let row = 0; row < 2; row++) {
+    for (let i = 0; i < 48; i++) {
+      const angle = (i / 48) * Math.PI * 2;
+      const rx = 41.8 + row * 2.7;
+      const rz = 56.2 + row * 3.0;
+      const x = Math.cos(angle) * rx;
+      const z = Math.sin(angle) * rz;
+      const y = row === 0 ? 3.35 : 5.45;
+      const entity = addShape("sphere", null, x, y, z, 0.29, 0.38, 0.27,
+        crowdMaterials[index % crowdMaterials.length]);
+      crowdMembers.push({entity,x,y,z,phase:index*1.71,amplitude:0.035+(index%4)*0.014});
+      index++;
     }
   }
 }
-
 function makeOfficial(name,x,z,assistant=false) {
   const root=new pc.Entity(name);
   app.root.addChild(root);
