@@ -1059,7 +1059,7 @@ function updateRivalTeamAI(dt) {
   }
 }
 
-function updateRivalPossessionDecision(carrier) {
+function updateRivalPossessionDecision(carrier, dt) {
   // Automatic rival decisions: evaluate shooting and passing lanes every frame.
   if (!carrier || carrier.team !== 1 || possession !== carrier || possessionTime < 0.45) return;
 
@@ -1118,7 +1118,7 @@ function updateRivalPossessionDecision(carrier) {
       const dribbleX = clamp(carrier.x + awayX / length * 4.5, -FIELD.halfW + 2, FIELD.halfW - 2);
       const dribbleZ = clamp(carrier.z + direction * 3.0, -FIELD.halfL + 3, FIELD.halfL - 3);
       // This small carrier movement preserves possession while opening a new angle.
-      movePlayerToward(carrier, dribbleX, dribbleZ, 3.8, 0.12);
+      movePlayerToward(carrier, dribbleX, dribbleZ, 3.8, dt);
     }
     return;
   }
@@ -1284,7 +1284,7 @@ function updatePossession(dt) {
       carrier.pressureTime = 0;
     }
 
-    if (carrier.team === 1) updateRivalPossessionDecision(carrier);
+    if (carrier.team === 1) updateRivalPossessionDecision(carrier, dt);
     return;
   }
 
