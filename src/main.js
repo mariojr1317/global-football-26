@@ -34,6 +34,7 @@ const BALL_EFFECTIVE_DRAG = 0.24;
 let matchDurationSeconds = 360;
 let cameraView = "broadcast";
 let foulCooldown = 0;
+let penaltyKickActive = false;
 const keys = Object.create(null);
 const teams = [[], []];
 let selectedPlayer = null;
@@ -1040,6 +1041,8 @@ function updateHomeSupportAI(dt) {
 }
 
 function updateRivalTeamAI(dt) {
+  // Hold the defensive line during a penalty so the awarded kick is playable.
+  if (penaltyKickActive) return;
   // This routine intentionally has no selectedPlayer, keyboard, or user-input
   // dependencies. All 11 rival players act from their own formation, roles,
   // ball position, possession, and the positions of both squads.
@@ -1306,6 +1309,7 @@ function shootBall() {
   const direction = attackDirection(0);
   const aimX = clamp(-p.x * 0.12, -5, 5);
   releaseBall(aimX, 5.8, direction * 29, 0);
+  penaltyKickActive = false;
   announce("¡DISPARO!");
 }
 
@@ -1337,6 +1341,7 @@ function passBall(through = false) {
   const length = Math.max(1, Math.hypot(dx, dz));
   const speed = through ? 23 : 17;
   releaseBall((dx / length) * speed, through ? 1.2 : 0.55, (dz / length) * speed, possession.team);
+  penaltyKickActive = false;
   announce(through ? "PASE AL HUECO" : "PASE");
 }
 
@@ -1370,6 +1375,7 @@ function tackle(commitFoul = false) {
 }
 
 function attemptRivalTackle(carrier, nearestDefender) {
+  if (penaltyKickActive) return false;
   const defender = nearestDefender && nearestDefender.player;
   const distanceToCarrier = nearestDefender ? nearestDefender.distance : Infinity;
   if (!defender || defender.aiTackleCooldown > 0 || distanceToCarrier > 2.65) return false;
@@ -1384,6 +1390,7 @@ function attemptRivalTackle(carrier, nearestDefender) {
   if (Math.random() < foulChance) {
     carrier.pressureTime = 0;
     if (insideRivalPenaltyArea) {
+      penaltyKickActive = true;
       const penaltyBallZ = -FIELD.halfL + 11;
       carrier.x = 0;
       carrier.z = penaltyBallZ + 0.95;
@@ -1519,6 +1526,7 @@ function updateBallPhysics(dt) {
 }
 
 function resetBallToCenter() {
+  penaltyKickActive = false;
   possession = null;
   possessionTime = 0;
   for (const player of allPlayers()) {
