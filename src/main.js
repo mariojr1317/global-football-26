@@ -28,6 +28,9 @@ const ui = {
 };
 
 const FIELD = { width: 68, length: 105, halfW: 34, halfL: 52.5 };
+const BALL_AIR_FRICTION = 0.998;
+const BALL_GROUND_FRICTION = 0.998;
+const BALL_EFFECTIVE_DRAG = 0.24;
 let matchDurationSeconds = 360;
 let cameraView = "broadcast";
 let foulCooldown = 0;
@@ -1147,61 +1150,70 @@ function updateRivalTeamAI(dt) {
   }
 }
 
+function estimatePassArrivalTime(distance, initialSpeed) {
+  const ratio = distance * BALL_EFFECTIVE_DRAG / initialSpeed;
+  if (ratio >= 0.88) return 2.2;
+  return clamp(-Math.log(1 - ratio) / BALL_EFFECTIVE_DRAG, 0.18, 2.2);
+}
+
 function updateRivalPossessionDecision(carrier, dt) {
   if (!carrier || carrier.team !== 1 || possession !== carrier || possessionTime < 0.45) return;
 
   const direction = attackDirection(1);
   const goalDistance = Math.abs(direction * FIELD.halfL - carrier.z);
-  const opponents = teams[0].filter((player) => !player.goalkeeper);
-  const nearestOpponent = nearestPlayer(opponents, carrier.x, carrier.z);
-  const shotTarget = chooseRivalShotTarget(carrier, teams[0]);
-  const shootingRange = goalDistance < 20.5 && Math.abs(carrier.x) < 18;
+  const opponents = teams[0];
+  const nearestOpponent = nearestPlayer(opponents.filter((p) => !p.goalkeeper), carrier.x, carrier.z);
+  const shotTarget = chooseRivalShotTarget(carrier, opponents);
+  const shootingRange = goalDistance < 22 && Math.abs(carrier.x) < 19;
 
-  // Shoot only when an actual route into the goal is open.
-  if (shotTarget && shootingRange && possessionTime > 1.0
-      && nearestOpponent.distance > 2.4) {
-    const shotSpeedZ = direction * 27;
+  // Attack first: take a real shooting opportunity instead of searching for
+  // another pass whenever the carrier is already in a dangerous area.
+  if (shotTarget && shootingRange && possessionTime > 0.8
+      && nearestOpponent.distance > 1.9) {
+    const shotSpeed = 28;
     const dz = shotTarget.z - carrier.z;
-    const shotVX = dz !== 0 ? (shotTarget.x - carrier.x) / dz * shotSpeedZ : 0;
-    releaseBall(shotVX, 5.1, shotSpeedZ, 1);
+    const shotVX = dz !== 0 ? (shotTarget.x - carrier.x) / dz * shotSpeed : 0;
+    releaseBall(shotVX, 5.1, direction * shotSpeed, 1);
     announce("DISPARO COLOCADO DE LA IA RIVAL");
     return;
   }
 
-  const pressured = nearestOpponent.distance < 5.5;
-  const passDelay = pressured ? 0.8 : 1.35;
-  if (possessionTime < passDelay) return;
-
+  const pressured = nearestOpponent.distance < 4.4;
+  const passSpeed = 20.5;
   const mates = teams[1].filter((player) => player !== carrier && !player.goalkeeper);
   let target = null;
   let targetPoint = null;
   let bestScore = -Infinity;
 
   for (const mate of mates) {
-    const predicted = mate.aiRunTarget && elapsed < mate.aiRunUntil
-      ? { x: mate.aiRunTarget.x, z: mate.aiRunTarget.z }
-      : {
-          x: clamp(mate.x + (mate.aiVx || 0) * 0.32, -FIELD.halfW + 2, FIELD.halfW - 2),
-          z: clamp(mate.z + (mate.aiVz || 0) * 0.32, -FIELD.halfL + 2, FIELD.halfL - 2)
-        };
+    // Predict where the actual player will be when the pass arrives.
+    // Do not aim at a distant waypoint or at the teammate's old location.
+    const currentDistance = Math.hypot(mate.x - carrier.x, mate.z - carrier.z);
+    if (currentDistance < 5 || currentDistance > 36) continue;
+
+    const arrivalTime = estimatePassArrivalTime(currentDistance, passSpeed);
+    const predicted = {
+      x: clamp(mate.x + (mate.aiVx || 0) * arrivalTime * 0.82, -FIELD.halfW + 2, FIELD.halfW - 2),
+      z: clamp(mate.z + (mate.aiVz || 0) * arrivalTime * 0.82, -FIELD.halfL + 2, FIELD.halfL - 2)
+    };
 
     const forward = (predicted.z - carrier.z) * direction;
-    const distanceToMate = Math.hypot(predicted.x - carrier.x, predicted.z - carrier.z);
-    if (distanceToMate < 5 || distanceToMate > 32) continue;
+    const distanceToTarget = Math.hypot(predicted.x - carrier.x, predicted.z - carrier.z);
+    if (distanceToTarget < 5 || distanceToTarget > 36) continue;
 
-    const lane = assessPassLane(carrier, predicted, teams[0], 2.0);
+    // Check the whole path and the space where the receiver will control it.
+    const lane = assessPassLane(carrier, predicted, opponents, 1.85);
     if (lane.blocked) continue;
 
-    const spaceAtReception = nearestPlayer(teams[0], predicted.x, predicted.z).distance;
-    if (spaceAtReception < 2.8) continue;
+    const spaceAtReception = nearestPlayer(opponents, predicted.x, predicted.z).distance;
+    if (spaceAtReception < 3.6) continue;
 
-    const centrality = 5 - Math.abs(predicted.x) * 0.055;
-    const forwardValue = clamp(forward, -8, 18) * 0.55;
-    const laneValue = Math.min(lane.closest, 12) * 0.65;
-    const spaceValue = Math.min(spaceAtReception, 14) * 0.9;
-    const distancePenalty = distanceToMate * 0.18;
-    const backwardPenalty = forward < -6 ? 5 : 0;
-    const score = spaceValue + laneValue + forwardValue + centrality
+    const forwardValue = clamp(forward, -8, 18) * 0.42;
+    const openLaneValue = Math.min(lane.closest, 12) * 0.55;
+    const receptionSpaceValue = Math.min(spaceAtReception, 14) * 0.78;
+    const distancePenalty = distanceToTarget * 0.28;
+    const backwardPenalty = forward < -4 ? 5 : 0;
+    const score = forwardValue + openLaneValue + receptionSpaceValue
       - distancePenalty - backwardPenalty;
 
     if (score > bestScore) {
@@ -1211,18 +1223,37 @@ function updateRivalPossessionDecision(carrier, dt) {
     }
   }
 
-  if (target && targetPoint) {
+  // Passing is a tactical alternative, not the default action. Prefer to
+  // carry forward when the dribbling lane is open; pass when under pressure
+  // or when a teammate offers a clearly better forward option.
+  const dribbleTarget = findRivalDribbleTarget(carrier, opponents);
+  const dribbleSpace = dribbleTarget
+    ? nearestPlayer(opponents, dribbleTarget.x, dribbleTarget.z).distance
+    : 0;
+  const safeToDrive = Boolean(dribbleTarget) && dribbleSpace > 3.8
+    && nearestOpponent.distance > 3.9;
+  const clearForwardOption = Boolean(targetPoint)
+    && (targetPoint.z - carrier.z) * direction > 8
+    && nearestPlayer(opponents, targetPoint.x, targetPoint.z).distance > 7.0
+    && Math.hypot(targetPoint.x - carrier.x, targetPoint.z - carrier.z) < 25;
+  const needsRelief = nearestOpponent.distance < 3.2
+    || (pressured && possessionTime > 1.8)
+    || !safeToDrive;
+  const shouldPass = Boolean(target && targetPoint)
+    && (needsRelief || clearForwardOption)
+    && possessionTime > (pressured ? 1.0 : 2.1);
+
+  if (shouldPass) {
     const dx = targetPoint.x - carrier.x;
     const dz = targetPoint.z - carrier.z;
     const length = Math.max(1, Math.hypot(dx, dz));
-    const passSpeed = length > 22 ? 19 : 16.5;
-    releaseBall(dx / length * passSpeed, 0.95, dz / length * passSpeed, 1);
-    announce("PASE INTELIGENTE DE LA IA RIVAL");
+    releaseBall(dx / length * passSpeed, 0.9, dz / length * passSpeed, 1);
+    announce("PASE A UN COMPAÑERO");
     return;
   }
 
-  // If every passing lane is blocked, the movement AI keeps carrying
-  // the ball toward the best available dribbling corridor. Do not force a pass.
+  // Otherwise continue the attack with the ball at the feet.
+  // updateRivalTeamAI already moves the carrier along the selected free lane.
 }
 function attachBallToPlayer(p, dt) {
   const direction = attackDirection(p.team);
@@ -1407,7 +1438,7 @@ function updateBallPhysics(dt) {
   ball.z += ball.vz * dt;
   ball.vy -= 9.8 * dt;
 
-  const friction = Math.pow(0.986, dt * 60);
+  const friction = Math.pow(BALL_AIR_FRICTION, dt * 60);
   ball.vx *= friction;
   ball.vz *= friction;
 
@@ -1415,8 +1446,9 @@ function updateBallPhysics(dt) {
     ball.y = 0.36;
     if (Math.abs(ball.vy) > 1.15) ball.vy = -ball.vy * 0.38;
     else ball.vy = 0;
-    ball.vx *= 0.985;
-    ball.vz *= 0.985;
+    const groundFriction = Math.pow(BALL_GROUND_FRICTION, dt * 60);
+    ball.vx *= groundFriction;
+    ball.vz *= groundFriction;
   }
   if (Math.abs(ball.vx) < 0.035) ball.vx = 0;
   if (Math.abs(ball.vz) < 0.035) ball.vz = 0;
