@@ -807,7 +807,7 @@ function buildScene() {
     farClip: 240
   });
   app.root.addChild(camera);
-  camera.setPosition(0, 102, 126);
+  camera.setPosition(0, 145, 0);
   camera.lookAt(0, 0, 0);
   applyCameraView();
 
@@ -1427,12 +1427,14 @@ function isInsidePenaltyArea(team, x, z) {
 
 function applyCameraView() {
   if (!camera) return;
-  let position, target = [ball.x * 0.12, 0, ball.z * 0.08];
-  if (cameraView === "sideline") position = [0, 34, 83];
-  else if (cameraView === "tactical") position = [0, 92, 4];
-  else if (cameraView === "home-behind") { position = [0, 17, 66]; target = [ball.x * 0.2, 0, ball.z * 0.25 - 8]; }
-  else if (cameraView === "away-behind") { position = [0, 17, -66]; target = [ball.x * 0.2, 0, ball.z * 0.25 + 8]; }
-  else position = [0, 102, 126];
+  // Keep every gameplay camera above the stadium roof so stands, roof pieces,
+  // floodlights and advertising structures never cross the pitch view.
+  let position = [0, 145, 0];
+  const target = [0, 0, 0];
+  if (cameraView === "sideline") position = [0, 132, 24];
+  else if (cameraView === "tactical") position = [0, 155, 0];
+  else if (cameraView === "home-behind") position = [0, 138, 30];
+  else if (cameraView === "away-behind") position = [0, 138, -30];
   camera.setPosition(position[0], position[1], position[2]);
   camera.lookAt(target[0], target[1], target[2]);
 }
