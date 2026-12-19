@@ -45,6 +45,8 @@ let announcementUntil = 0;
 let currentHome = "El Salvador";
 let currentAway = "Argentina";
 let lastTouchTeam = 0;
+let worldCupState = null;
+let currentTournamentFixture = null;
 
 const ball = { x: 0, y: 0.38, z: 0, vx: 0, vy: 0, vz: 0 };
 let ballEntity;
@@ -268,6 +270,290 @@ const TEAM_KITS = {
   "Marruecos": { shirt: "#C51F37", shorts: "#176547", keeper: "#E6C447" }
 };
 
+
+// Official 2026 World Cup field: 48 qualified teams and the final 12-group draw.
+const WORLD_CUP_GROUPS = {
+  A: ["México", "Sudáfrica", "Corea del Sur", "Chequia"],
+  B: ["Canadá", "Bosnia y Herzegovina", "Catar", "Suiza"],
+  C: ["Brasil", "Marruecos", "Haití", "Escocia"],
+  D: ["Estados Unidos", "Paraguay", "Australia", "Turquía"],
+  E: ["Alemania", "Curazao", "Costa de Marfil", "Ecuador"],
+  F: ["Países Bajos", "Japón", "Suecia", "Túnez"],
+  G: ["Bélgica", "Egipto", "Irán", "Nueva Zelanda"],
+  H: ["España", "Cabo Verde", "Arabia Saudita", "Uruguay"],
+  I: ["Francia", "Senegal", "Irak", "Noruega"],
+  J: ["Argentina", "Argelia", "Austria", "Jordania"],
+  K: ["Portugal", "RD Congo", "Uzbekistán", "Colombia"],
+  L: ["Inglaterra", "Croacia", "Ghana", "Panamá"]
+};
+const WORLD_CUP_FLAGS = {
+  "México":"🇲🇽","Sudáfrica":"🇿🇦","Corea del Sur":"🇰🇷","Chequia":"🇨🇿",
+  "Canadá":"🇨🇦","Bosnia y Herzegovina":"🇧🇦","Catar":"🇶🇦","Suiza":"🇨🇭",
+  "Brasil":"🇧🇷","Marruecos":"🇲🇦","Haití":"🇭🇹","Escocia":"🏴",
+  "Estados Unidos":"🇺🇸","Paraguay":"🇵🇾","Australia":"🇦🇺","Turquía":"🇹🇷",
+  "Alemania":"🇩🇪","Curazao":"🇨🇼","Costa de Marfil":"🇨🇮","Ecuador":"🇪🇨",
+  "Países Bajos":"🇳🇱","Japón":"🇯🇵","Suecia":"🇸🇪","Túnez":"🇹🇳",
+  "Bélgica":"🇧🇪","Egipto":"🇪🇬","Irán":"🇮🇷","Nueva Zelanda":"🇳🇿",
+  "España":"🇪🇸","Cabo Verde":"🇨🇻","Arabia Saudita":"🇸🇦","Uruguay":"🇺🇾",
+  "Francia":"🇫🇷","Senegal":"🇸🇳","Irak":"🇮🇶","Noruega":"🇳🇴",
+  "Argentina":"🇦🇷","Argelia":"🇩🇿","Austria":"🇦🇹","Jordania":"🇯🇴",
+  "Portugal":"🇵🇹","RD Congo":"🇨🇩","Uzbekistán":"🇺🇿","Colombia":"🇨🇴",
+  "Inglaterra":"🏴","Croacia":"🇭🇷","Ghana":"🇬🇭","Panamá":"🇵🇦"
+};
+const WORLD_CUP_TEAMS = Object.values(WORLD_CUP_GROUPS).flat();
+
+function populateWorldCupSelector() {
+  const select = $("worldcup-team-select");
+  select.innerHTML = WORLD_CUP_TEAMS.slice().sort((a,b) => a.localeCompare(b,"es"))
+    .map(team => '<option value="' + team + '">' + (WORLD_CUP_FLAGS[team] || "🌐") + ' ' + team + '</option>').join("");
+  select.value = "Argentina";
+}
+function setStartMode(mode) {
+  const quick = mode === "quick";
+  $("quick-mode-button").classList.toggle("active", quick);
+  $("worldcup-mode-button").classList.toggle("active", !quick);
+  $("quick-match-setup").classList.toggle("hidden", !quick);
+  $("worldcup-setup").classList.toggle("hidden", quick);
+}
+function getTournamentTeamKit(name) {
+  if (TEAM_KITS[name]) return TEAM_KITS[name];
+  const palette = ["#D22630","#1761A0","#F2C735","#177245","#F0F0EB","#762D91","#E06A2B","#1B284F","#39A6A3","#B51E3A","#8B9B35","#4B6CB7"];
+  const index = Math.max(0, WORLD_CUP_TEAMS.indexOf(name));
+  return {shirt:palette[index % palette.length],shorts:index % 3 === 0 ? "#F4F4F0" : "#202A35",keeper:"#E5B83D"};
+}
+function createGroupFixtures() {
+  const rounds = [[[0,1],[2,3]],[[0,2],[1,3]],[[0,3],[1,2]]];
+  const fixtures = [];
+  Object.keys(WORLD_CUP_GROUPS).forEach(group => {
+    rounds.forEach((pairs, day) => pairs.forEach((pair, i) => {
+      fixtures.push({
+        id:"G" + group + "-" + (day + 1) + "-" + (i + 1), stage:"GROUPS", group:group,
+        matchday:day + 1, home:WORLD_CUP_GROUPS[group][pair[0]], away:WORLD_CUP_GROUPS[group][pair[1]],
+        played:false, homeGoals:null, awayGoals:null, winner:null
+      });
+    }));
+  });
+  return fixtures;
+}
+function scoreTournamentFixture(fixture, homeGoals, awayGoals, knockout) {
+  fixture.homeGoals = homeGoals;
+  fixture.awayGoals = awayGoals;
+  fixture.played = true;
+  fixture.winner = null;
+  fixture.penalties = null;
+  if (!knockout) return;
+  if (homeGoals === awayGoals) {
+    let hp = 3 + Math.floor(Math.random() * 3);
+    let ap = 3 + Math.floor(Math.random() * 3);
+    while (hp === ap) { hp = 3 + Math.floor(Math.random() * 3); ap = 3 + Math.floor(Math.random() * 3); }
+    fixture.penalties = [hp,ap];
+    fixture.winner = hp > ap ? fixture.home : fixture.away;
+  } else fixture.winner = homeGoals > awayGoals ? fixture.home : fixture.away;
+}
+function simulateTournamentFixture(fixture) {
+  if (!fixture.played) scoreTournamentFixture(fixture,Math.floor(Math.random()*4),Math.floor(Math.random()*4),fixture.stage !== "GROUPS");
+}
+function tournamentScoreLabel(fixture) {
+  if (!fixture.played) return "POR JUGAR";
+  const score = fixture.homeGoals + "–" + fixture.awayGoals;
+  return fixture.penalties ? score + " (P " + fixture.penalties[0] + "–" + fixture.penalties[1] + ")" : score;
+}
+function compareTournamentStats(a,b) {
+  return b.points-a.points || b.gd-a.gd || b.gf-a.gf || b.wins-a.wins || a.name.localeCompare(b.name,"es");
+}
+function getGroupStandings(group) {
+  const table = WORLD_CUP_GROUPS[group].map(name => ({
+    name:name,group:group,played:0,wins:0,draws:0,losses:0,gf:0,ga:0,gd:0,points:0
+  }));
+  const byName = new Map(table.map(row => [row.name,row]));
+  worldCupState.groupFixtures.filter(f => f.group === group && f.played).forEach(f => {
+    const h = byName.get(f.home), a = byName.get(f.away);
+    h.played++; a.played++; h.gf += f.homeGoals; h.ga += f.awayGoals; a.gf += f.awayGoals; a.ga += f.homeGoals;
+    if (f.homeGoals > f.awayGoals) { h.wins++; h.points += 3; a.losses++; }
+    else if (f.homeGoals < f.awayGoals) { a.wins++; a.points += 3; h.losses++; }
+    else { h.draws++; a.draws++; h.points++; a.points++; }
+  });
+  table.forEach(row => row.gd = row.gf-row.ga);
+  return table.sort(compareTournamentStats);
+}
+function getQualifiedWorldCupTeams() {
+  const winners=[], runners=[], thirds=[];
+  Object.keys(WORLD_CUP_GROUPS).forEach(group => {
+    const table = getGroupStandings(group);
+    winners.push(table[0]); runners.push(table[1]); thirds.push(table[2]);
+  });
+  winners.sort(compareTournamentStats); runners.sort(compareTournamentStats); thirds.sort(compareTournamentStats);
+  return {winners:winners,runners:runners,bestThirds:thirds.slice(0,8)};
+}
+function pairAcrossGroups(left,right) {
+  function search(index,available,pairs) {
+    if (index === left.length) return pairs;
+    for (let i=0;i<available.length;i++) {
+      if (left[index].group === available[i].group) continue;
+      const next=available.slice(), opponent=next.splice(i,1)[0];
+      const result=search(index+1,next,pairs.concat([[left[index],opponent]]));
+      if (result) return result;
+    }
+    return null;
+  }
+  return search(0,right.slice(),[]);
+}
+function pairRunnerUps(pool) {
+  function search(rest) {
+    if (!rest.length) return [];
+    const first=rest[0];
+    for (let i=1;i<rest.length;i++) {
+      if (first.group===rest[i].group) continue;
+      const next=rest.slice(1); const second=next.splice(i-1,1)[0];
+      const tail=search(next);
+      if (tail) return [[first,second]].concat(tail);
+    }
+    return null;
+  }
+  return search(pool.slice());
+}
+function makeKnockoutFixture(home,away,stage,index) {
+  return {id:stage+"-"+index,stage:stage,home:home.name || home,away:away.name || away,played:false,homeGoals:null,awayGoals:null,winner:null,penalties:null};
+}
+function createRoundOf32() {
+  const q=getQualifiedWorldCupTeams();
+  const a=pairAcrossGroups(q.winners.slice(0,8),q.bestThirds) || q.winners.slice(0,8).map((x,i)=>[x,q.bestThirds[i]]);
+  const b=pairAcrossGroups(q.winners.slice(8),q.runners.slice(0,4)) || q.winners.slice(8).map((x,i)=>[x,q.runners[i]]);
+  const c=pairRunnerUps(q.runners.slice(4)) || q.runners.slice(4).reduce((out,x,i,list)=>{if(i%2===0)out.push([x,list[i+1]]);return out;},[]);
+  return a.concat(b,c).map((pair,i)=>makeKnockoutFixture(pair[0],pair[1],"R32",i+1));
+}
+function simulateNonUserFixtures(fixtures) {
+  fixtures.forEach(f => {
+    if (!f.played && f.home!==worldCupState.team && f.away!==worldCupState.team) simulateTournamentFixture(f);
+  });
+}
+function createNextKnockoutRound(previous,stage) {
+  const winners=previous.map(f=>f.winner), next=[];
+  for(let i=0;i<winners.length;i+=2) if(winners[i] && winners[i+1]) next.push(makeKnockoutFixture(winners[i],winners[i+1],stage,next.length+1));
+  return next;
+}
+function makePodiumFixtures() {
+  const semis=worldCupState.knockoutRounds[3];
+  const winners=semis.map(f=>f.winner);
+  const losers=semis.map(f=>f.winner===f.home?f.away:f.home);
+  worldCupState.thirdPlaceFixture=makeKnockoutFixture(losers[0],losers[1],"THIRD",1);
+  worldCupState.finalFixture=makeKnockoutFixture(winners[0],winners[1],"FINAL",1);
+  worldCupState.stage="PODIUM";
+}
+function finishWorldCup() {
+  const f=worldCupState.finalFixture;
+  worldCupState.champion=f.winner;
+  worldCupState.runnerUp=f.winner===f.home?f.away:f.home;
+  worldCupState.third=worldCupState.thirdPlaceFixture.winner;
+  worldCupState.currentFixture=null;
+  renderWorldCupDashboard();
+}
+function handleWorldCupProgress() {
+  if (!worldCupState) return;
+  if (worldCupState.stage==="GROUPS") {
+    const next=worldCupState.groupFixtures.find(f=>!f.played&&(f.home===worldCupState.team||f.away===worldCupState.team));
+    if (next) { worldCupState.currentFixture=next; renderWorldCupDashboard(); return; }
+    const q=getQualifiedWorldCupTeams();
+    worldCupState.qualified=q.winners.concat(q.runners,q.bestThirds).map(row=>row.name);
+    worldCupState.eliminatedInGroups=!worldCupState.qualified.includes(worldCupState.team);
+    worldCupState.knockoutRounds=[createRoundOf32()];
+    worldCupState.roundIndex=0;
+    worldCupState.stage="KNOCKOUT";
+  }
+  while(worldCupState.stage==="KNOCKOUT") {
+    const round=worldCupState.knockoutRounds[worldCupState.roundIndex];
+    if(!round || !round.length) break;
+    simulateNonUserFixtures(round);
+    const pending=round.find(f=>!f.played&&(f.home===worldCupState.team||f.away===worldCupState.team));
+    if(pending) { worldCupState.currentFixture=pending; renderWorldCupDashboard(); return; }
+    round.filter(f=>!f.played).forEach(simulateTournamentFixture);
+    if(worldCupState.roundIndex===3) { makePodiumFixtures(); continue; }
+    const nextStage=["R16","QF","SF"][worldCupState.roundIndex];
+    worldCupState.roundIndex++;
+    worldCupState.knockoutRounds.push(createNextKnockoutRound(round,nextStage));
+  }
+  if(worldCupState.stage==="PODIUM") {
+    const medal=[worldCupState.thirdPlaceFixture,worldCupState.finalFixture];
+    simulateNonUserFixtures(medal);
+    const pending=medal.find(f=>!f.played&&(f.home===worldCupState.team||f.away===worldCupState.team));
+    if(pending) { worldCupState.currentFixture=pending; renderWorldCupDashboard(); return; }
+    medal.filter(f=>!f.played).forEach(simulateTournamentFixture);
+    finishWorldCup();
+  }
+}
+function completeWorldCupUserMatch(fixture,homeGoals,awayGoals) {
+  scoreTournamentFixture(fixture,homeGoals,awayGoals,fixture.stage!=="GROUPS");
+  worldCupState.lastResult=fixture.home+" "+homeGoals+"–"+awayGoals+" "+fixture.away;
+  worldCupState.currentFixture=null;
+  currentTournamentFixture=null;
+  handleWorldCupProgress();
+}
+function renderWorldCupGroup(group) {
+  const rows=getGroupStandings(group).map((r,i)=>'<tr class="'+(r.name===worldCupState.team?'user-team':'')+'"><td>'+ (i+1) +'</td><td class="wc-country">'+(WORLD_CUP_FLAGS[r.name]||"🌐")+' '+r.name+'</td><td>'+r.played+'</td><td>'+r.wins+'</td><td>'+r.draws+'</td><td>'+r.losses+'</td><td>'+r.gf+'</td><td>'+r.ga+'</td><td>'+ (r.gd>0?"+":"") +r.gd+'</td><td class="wc-points">'+r.points+'</td></tr>').join("");
+  const games=worldCupState.groupFixtures.filter(f=>f.group===group).map(f=>'<div class="wc-fixture"><span>J'+f.matchday+'</span><b>'+(WORLD_CUP_FLAGS[f.home]||"")+' '+f.home+'</b><strong>'+tournamentScoreLabel(f)+'</strong><b>'+(WORLD_CUP_FLAGS[f.away]||"")+' '+f.away+'</b></div>').join("");
+  return '<div class="wc-section-head"><h3>GRUPO '+group+'</h3><label>VER GRUPO <select id="wc-group-filter">'+Object.keys(WORLD_CUP_GROUPS).map(g=>'<option value="'+g+'" '+(g===group?'selected':'')+'>Grupo '+g+'</option>').join("")+'</select></label></div><div class="wc-table-wrap"><table class="wc-table"><thead><tr><th>#</th><th>SELECCIÓN</th><th>PJ</th><th>G</th><th>E</th><th>P</th><th>GF</th><th>GC</th><th>DG</th><th>PTS</th></tr></thead><tbody>'+rows+'</tbody></table></div><div class="wc-fixture-list">'+games+'</div><p class="wc-legend">PJ: partidos · GF/GC: goles a favor/en contra · DG: diferencia de goles · PTS: puntos. Desempates: puntos, DG, GF y victorias.</p>';
+}
+function renderKnockoutContent() {
+  const names=["RONDA DE 32","OCTAVOS","CUARTOS","SEMIFINALES"];
+  let html='<div class="wc-knockout-status">32 selecciones clasificadas · eliminación directa</div>';
+  worldCupState.knockoutRounds.forEach((round,index)=>{
+    html+='<section class="wc-round"><h3>'+names[index]+'</h3><div class="wc-bracket-list">';
+    round.forEach(f=>{
+      html+='<div class="wc-bracket-match '+((f.home===worldCupState.team||f.away===worldCupState.team)?'user-match':'')+'"><div><span>'+(WORLD_CUP_FLAGS[f.home]||"")+' '+f.home+'</span><b>'+(f.played?f.homeGoals:"–")+'</b></div><div><span>'+(WORLD_CUP_FLAGS[f.away]||"")+' '+f.away+'</span><b>'+(f.played?f.awayGoals:"–")+'</b></div>'+(f.penalties?'<small>Penales '+f.penalties[0]+'–'+f.penalties[1]+'</small>':'')+'</div>';
+    });
+    html+='</div></section>';
+  });
+  if(worldCupState.thirdPlaceFixture && worldCupState.finalFixture) {
+    [worldCupState.thirdPlaceFixture,worldCupState.finalFixture].forEach((f)=>{
+      const title=f.stage==="THIRD"?"PARTIDO POR EL TERCER LUGAR":"FINAL";
+      html+='<section class="wc-round"><h3>'+title+'</h3><div class="wc-bracket-match '+((f.home===worldCupState.team||f.away===worldCupState.team)?'user-match':'')+'"><div><span>'+(WORLD_CUP_FLAGS[f.home]||"")+' '+f.home+'</span><b>'+(f.played?f.homeGoals:"–")+'</b></div><div><span>'+(WORLD_CUP_FLAGS[f.away]||"")+' '+f.away+'</span><b>'+(f.played?f.awayGoals:"–")+'</b></div>'+(f.penalties?'<small>Penales '+f.penalties[0]+'–'+f.penalties[1]+'</small>':'')+'</div></section>';
+    });
+  }
+  return html;
+}
+function renderWorldCupDashboard() {
+  const screen=$("tournament-screen"), content=$("wc-content"), button=$("wc-next-match");
+  if(!worldCupState) return;
+  $("wc-country").textContent=(WORLD_CUP_FLAGS[worldCupState.team]||"🌐")+" "+worldCupState.team.toUpperCase();
+  $("wc-last-result").textContent=worldCupState.lastResult?"ÚLTIMO RESULTADO: "+worldCupState.lastResult:"TU CAMINO HACIA LA COPA";
+  if(worldCupState.champion) {
+    $("wc-stage").textContent="TORNEO FINALIZADO";
+    content.innerHTML='<div class="wc-champion"><div class="wc-trophy">🏆</div><p>CAMPEÓN DEL MUNDO</p><h2>'+(WORLD_CUP_FLAGS[worldCupState.champion]||"🌐")+' '+worldCupState.champion+'</h2><div class="wc-podium"><span>🥈 '+worldCupState.runnerUp+'</span><span>🥉 '+worldCupState.third+'</span></div><p class="wc-result-note">'+(worldCupState.eliminatedInGroups?worldCupState.team+" quedó eliminado en la fase de grupos.":worldCupState.team===worldCupState.champion?"¡Has ganado el Mundial!":worldCupState.team+" terminó su participación en el torneo.")+'</p></div>';
+    button.disabled=true; button.textContent="TORNEO FINALIZADO"; screen.classList.remove("hidden"); return;
+  }
+  if(worldCupState.stage==="GROUPS") {
+    $("wc-stage").textContent="FASE DE GRUPOS";
+    const group=worldCupState.groupFilter;
+    const completed=worldCupState.groupFixtures.filter(f=>f.played&&(f.home===worldCupState.team||f.away===worldCupState.team)).length;
+    const f=worldCupState.currentFixture;
+    content.innerHTML='<div class="wc-next-match"><div><small>PRÓXIMO PARTIDO · JORNADA '+(f?f.matchday:3)+'</small><strong>'+(f?(WORLD_CUP_FLAGS[f.home]||"")+' '+f.home+' <i>VS</i> '+(WORLD_CUP_FLAGS[f.away]||"")+' '+f.away:'Clasificando...')+'</strong><span>Partidos jugados por tu selección: '+completed+'/3</span></div></div><div class="wc-progress"><span style="width:'+((completed/3)*100)+'%"></span></div>'+renderWorldCupGroup(group);
+    button.disabled=!f; button.textContent=f?"JUGAR PARTIDO "+(completed+1)+" DE 3":"CALCULANDO...";
+    $("wc-group-filter").addEventListener("change",e=>{worldCupState.groupFilter=e.target.value;renderWorldCupDashboard();});
+  } else {
+    const f=worldCupState.currentFixture;
+    $("wc-stage").textContent=worldCupState.stage==="PODIUM"?(f&&f.stage==="THIRD"?"TERCER LUGAR":"FINAL"):["RONDA DE 32","OCTAVOS DE FINAL","CUARTOS DE FINAL","SEMIFINALES"][worldCupState.roundIndex];
+    const label=f?(f.stage==="THIRD"?"PARTIDO POR EL TERCER LUGAR":f.stage==="FINAL"?"GRAN FINAL":"ELIMINACIÓN DIRECTA"):"FASE ELIMINATORIA";
+    content.innerHTML='<div class="wc-next-match"><div><small>'+label+'</small><strong>'+(f?(WORLD_CUP_FLAGS[f.home]||"")+' '+f.home+' <i>VS</i> '+(WORLD_CUP_FLAGS[f.away]||"")+' '+f.away:'Procesando resultados')+'</strong><span>Los empates se resuelven en tanda de penales.</span></div></div>'+renderKnockoutContent();
+    button.disabled=!f; button.textContent=f?(f.stage==="FINAL"?"JUGAR LA FINAL":f.stage==="THIRD"?"JUGAR POR EL TERCER LUGAR":"JUGAR ELIMINATORIA"):"PROCESANDO...";
+  }
+  screen.classList.remove("hidden");
+}
+function startWorldCup() {
+  const team=$("worldcup-team-select").value;
+  worldCupState={team:team,stage:"GROUPS",groupFixtures:createGroupFixtures(),groupFilter:Object.keys(WORLD_CUP_GROUPS).find(g=>WORLD_CUP_GROUPS[g].includes(team)),knockoutRounds:[],roundIndex:0,currentFixture:null,lastResult:"",champion:null,runnerUp:null,third:null,eliminatedInGroups:false};
+  currentTournamentFixture=null;
+  worldCupState.groupFixtures.forEach(f=>{if(f.home!==team&&f.away!==team)simulateTournamentFixture(f);});
+  $("start-screen").classList.add("hidden");
+  $("tournament-screen").classList.remove("hidden");
+  if(!appStarted){app.start();appStarted=true;}else app.start();
+  handleWorldCupProgress();
+}
+function playNextTournamentMatch() {
+  if(!worldCupState||!worldCupState.currentFixture||worldCupState.champion) return;
+  currentTournamentFixture=worldCupState.currentFixture;
+  startMatch(currentTournamentFixture.home,currentTournamentFixture.away,true);
+}
+
 let teamMapColors = ["#0757A5", "#C51E37"];
 
 function colorMaterial(hex) {
@@ -280,8 +566,8 @@ function colorMaterial(hex) {
 
 function applyTeamKits() {
   const selectedKits = [
-    TEAM_KITS[currentHome] || TEAM_KITS["El Salvador"],
-    TEAM_KITS[currentAway] || TEAM_KITS["Argentina"]
+    getTournamentTeamKit(currentHome) || TEAM_KITS["El Salvador"],
+    getTournamentTeamKit(currentAway) || TEAM_KITS["Argentina"]
   ];
   teamMapColors = selectedKits.map((kit) => kit.shirt);
 
@@ -930,8 +1216,14 @@ function finishMatch() {
   ended = true;
   ui.finalResult.textContent = homeScore + " — " + awayScore;
   ui.finalTeams.textContent = currentHome.toUpperCase() + " VS " + currentAway.toUpperCase();
-  ui.end.classList.remove("hidden");
   ui.state.textContent = "FINAL";
+  if (worldCupState && currentTournamentFixture) {
+    completeWorldCupUserMatch(currentTournamentFixture, homeScore, awayScore);
+    ui.end.classList.add("hidden");
+    $("tournament-screen").classList.remove("hidden");
+    return;
+  }
+  ui.end.classList.remove("hidden");
 }
 
 function updateGame(dt) {
@@ -964,9 +1256,17 @@ function updateGame(dt) {
   updatePlayerHud();
 }
 
-function startMatch() {
-  currentHome = ui.homeSelect.value;
-  currentAway = ui.awaySelect.value;
+function startMatch(homeOverride = null, awayOverride = null, tournamentMatch = false) {
+  if (tournamentMatch) {
+    currentHome = homeOverride;
+    currentAway = awayOverride;
+  } else if (currentTournamentFixture && worldCupState) {
+    currentHome = currentTournamentFixture.home;
+    currentAway = currentTournamentFixture.away;
+  } else {
+    currentHome = ui.homeSelect.value;
+    currentAway = ui.awaySelect.value;
+  }
   if (currentHome === currentAway) {
     ui.awaySelect.value = currentHome === "Argentina" ? "El Salvador" : "Argentina";
     currentAway = ui.awaySelect.value;
@@ -978,6 +1278,7 @@ function startMatch() {
   ui.awayScore.textContent = "0";
   ui.state.textContent = "PARTIDO DE EXHIBICIÓN";
   ui.start.classList.add("hidden");
+  $("tournament-screen").classList.add("hidden");
   ui.pause.classList.add("hidden");
   ui.end.classList.add("hidden");
   elapsed = 0;
@@ -1007,9 +1308,13 @@ function goToMenu() {
   active = false;
   paused = false;
   ended = false;
+  worldCupState = null;
+  currentTournamentFixture = null;
+  $("tournament-screen").classList.add("hidden");
   ui.pause.classList.add("hidden");
   ui.end.classList.add("hidden");
   ui.start.classList.remove("hidden");
+  setStartMode("quick");
 }
 
 function bindControls() {
@@ -1051,7 +1356,16 @@ function bindControls() {
     });
   });
 
-  $("start-button").addEventListener("click", startMatch);
+  $("quick-mode-button").addEventListener("click", () => setStartMode("quick"));
+  $("worldcup-mode-button").addEventListener("click", () => setStartMode("worldcup"));
+  $("worldcup-start-button").addEventListener("click", startWorldCup);
+  $("wc-next-match").addEventListener("click", playNextTournamentMatch);
+  $("wc-menu-button").addEventListener("click", goToMenu);
+  $("start-button").addEventListener("click", () => {
+    worldCupState = null;
+    currentTournamentFixture = null;
+    startMatch();
+  });
   $("pause-button").addEventListener("click", () => togglePause());
   $("menu-button").addEventListener("click", goToMenu);
   $("resume-button").addEventListener("click", () => togglePause(false));
@@ -1074,6 +1388,7 @@ async function boot() {
 
     initializeMaterials();
     buildScene();
+    populateWorldCupSelector();
     bindControls();
     app.on("update", (dt) => updateGame(Math.min(dt, 0.05)));
     drawMinimap();
