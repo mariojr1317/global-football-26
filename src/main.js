@@ -482,8 +482,10 @@ function handleWorldCupProgress() {
   }
 }
 function completeWorldCupUserMatch(fixture,homeGoals,awayGoals) {
-  scoreTournamentFixture(fixture,homeGoals,awayGoals,fixture.stage!=="GROUPS");
-  worldCupState.lastResult=fixture.home+" "+homeGoals+"–"+awayGoals+" "+fixture.away;
+  const fixtureHomeGoals = currentHome === fixture.home ? homeGoals : awayGoals;
+  const fixtureAwayGoals = currentHome === fixture.home ? awayGoals : homeGoals;
+  scoreTournamentFixture(fixture,fixtureHomeGoals,fixtureAwayGoals,fixture.stage!=="GROUPS");
+  worldCupState.lastResult=fixture.home+" "+fixtureHomeGoals+"–"+fixtureAwayGoals+" "+fixture.away;
   worldCupState.currentFixture=null;
   currentTournamentFixture=null;
   handleWorldCupProgress();
@@ -551,7 +553,12 @@ function startWorldCup() {
 function playNextTournamentMatch() {
   if(!worldCupState||!worldCupState.currentFixture||worldCupState.champion) return;
   currentTournamentFixture=worldCupState.currentFixture;
-  startMatch(currentTournamentFixture.home,currentTournamentFixture.away,true);
+  // The user's chosen nation is always the home-side controlled team in the 3D match.
+  const home = currentTournamentFixture.home === worldCupState.team
+    ? currentTournamentFixture.home : currentTournamentFixture.away;
+  const away = home === currentTournamentFixture.home
+    ? currentTournamentFixture.away : currentTournamentFixture.home;
+  startMatch(home,away,true);
 }
 
 let teamMapColors = ["#0757A5", "#C51E37"];
