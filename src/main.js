@@ -1814,7 +1814,7 @@ function updatePossession(dt) {
       penaltyDoubleTouchKicker=null;
       if(closest.player===kicker) {
         setRestart("free-kick",1-kicker.team,ball.x,ball.z,
-          "DOBLE TOQUE ACCIDENTAL EN EL PENAL · TIRO LIBRE INDIRECTO",{direct:false});
+          "SEGUNDO TOQUE DEL LANZADOR EN EL PENAL · TIRO LIBRE INDIRECTO",{direct:false});
         return;
       }
     }
