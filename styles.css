@@ -204,3 +204,6 @@ h2 { font-size: 43px; }
   .wc-actions .secondary-button { margin:0; }
   .mode-tab { font-size:8px; }
 }
+
+.camera-picker{display:inline-flex;align-items:center;gap:5px;margin-left:8px;color:#c2d2c7;font-size:8px;font-weight:900;letter-spacing:.08em;pointer-events:auto}.camera-picker select,.duration-choice select{padding:6px 8px;border:1px solid rgba(255,255,255,.2);border-radius:6px;background:#10251b;color:white;font-size:9px;font-weight:700}.duration-choice{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 0 15px;padding:10px 12px;border:1px solid rgba(255,255,255,.12);border-radius:7px;color:#a7b9ae;font-size:9px;font-weight:900;letter-spacing:.1em}.duration-choice select{min-width:130px;padding:9px}
+@media(max-width:900px){.camera-picker{display:none}}
