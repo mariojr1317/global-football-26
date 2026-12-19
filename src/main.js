@@ -232,6 +232,10 @@ function addShape(type, parent, x, y, z, sx, sy, sz, mat) {
   entity.setLocalPosition(x, y, z);
   entity.setLocalScale(sx, sy, sz);
   if (mat) entity.render.material = mat;
+  // Static scenery receives shadows but does not cast them by default;
+  // this keeps shadow-map cost low on Chromebook-class GPUs.
+  entity.render.castShadows = false;
+  entity.render.receiveShadows = true;
   return entity;
 }
 
@@ -825,27 +829,66 @@ function installStadiumShaders() {
 }
 
 function buildScene() {
-  app.scene.ambientLight = new pc.Color(0.62, 0.66, 0.61);
+  // Natural daylight: a bright sky fill plus a warm directional sun.
+  app.scene.ambientLight = new pc.Color(0.48, 0.55, 0.62);
   const sun = new pc.Entity("sun");
   sun.addComponent("light", {
     type: "directional",
-    color: new pc.Color(1, 0.96, 0.86),
-    intensity: 1.42,
-    castShadows: false
+    color: new pc.Color(1.0, 0.91, 0.76),
+    intensity: 1.75,
+    castShadows: true,
+    shadowResolution: 1024,
+    shadowType: pc.SHADOW_PCF3,
+    normalOffsetBias: 0.035,
+    bias: 0.0008
   });
   app.root.addChild(sun);
   sun.setEulerAngles(48, 28, 0);
 
   camera = new pc.Entity("broadcast-camera");
   camera.addComponent("camera", {
-    clearColor: new pc.Color(0.36, 0.57, 0.61),
+    clearColor: new pc.Color(0.42, 0.66, 0.82),
     fov: 58,
     nearClip: 0.1,
-    farClip: 240
+    farClip: 260
   });
   app.root.addChild(camera);
   camera.setPosition(0, 145, 0);
   camera.lookAt(0, 0, 0);
+
+  // A visible sun disc is attached to the camera so it stays in the sky
+  // without affecting gameplay or requiring a heavy skybox.
+  const sunDiscMaterial = new pc.StandardMaterial();
+  sunDiscMaterial.diffuse.set(1.0, 0.78, 0.38);
+  sunDiscMaterial.emissive.set(1.0, 0.62, 0.22);
+  sunDiscMaterial.emissiveIntensity = 2.0;
+  sunDiscMaterial.useLighting = false;
+  sunDiscMaterial.update();
+  const sunDisc = new pc.Entity("visible-sun-disc");
+  sunDisc.addComponent("render", { type: "sphere" });
+  sunDisc.render.material = sunDiscMaterial;
+  sunDisc.render.castShadows = false;
+  sunDisc.setLocalPosition(-72, 54, -190);
+  sunDisc.setLocalScale(8, 8, 8);
+  camera.addChild(sunDisc);
+
+  const sunGlowMaterial = new pc.StandardMaterial();
+  sunGlowMaterial.diffuse.set(1.0, 0.72, 0.35);
+  sunGlowMaterial.emissive.set(1.0, 0.48, 0.12);
+  sunGlowMaterial.emissiveIntensity = 0.7;
+  sunGlowMaterial.opacity = 0.16;
+  sunGlowMaterial.blendType = pc.BLEND_ADDITIVE;
+  sunGlowMaterial.depthWrite = false;
+  sunGlowMaterial.useLighting = false;
+  sunGlowMaterial.update();
+  const sunGlow = new pc.Entity("visible-sun-glow");
+  sunGlow.addComponent("render", { type: "sphere" });
+  sunGlow.render.material = sunGlowMaterial;
+  sunGlow.render.castShadows = false;
+  sunGlow.setLocalPosition(-72, 54, -190);
+  sunGlow.setLocalScale(15, 15, 15);
+  camera.addChild(sunGlow);
+
   installStadiumShaders();
   applyCameraView();
 
@@ -856,6 +899,13 @@ function buildScene() {
   buildOfficials();
   buildCoaches();
   buildBall();
+
+  // Only footballers cast dynamic shadows; the pitch and scenery receive them.
+  for (const player of allPlayers()) {
+    player.root.forEach((child) => {
+      if (child.render) child.render.castShadows = true;
+    });
+  }
 }
 
 function clamp(value, min, max) {
