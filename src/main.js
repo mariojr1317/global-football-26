@@ -156,6 +156,11 @@ function material(r, g, b, roughness = 0.8) {
 let turfMaterial;
 let lightTurfMaterial;
 let lineMaterial;
+let pitchEdgeMaterial;
+let adBoardMaterial;
+let roofDetailMaterial;
+let sockMaterial;
+let netMaterial;
 let standMaterial;
 let standSeatMaterial;
 let goalMaterial;
@@ -170,12 +175,17 @@ let yellowCardMaterial;
 let redCardMaterial;
 
 function initializeMaterials() {
-  turfMaterial = material(0.055, 0.29, 0.105);
-  lightTurfMaterial = material(0.065, 0.34, 0.12);
-  lineMaterial = material(0.92, 0.96, 0.91);
-  standMaterial = material(0.105, 0.15, 0.16);
-  standSeatMaterial = material(0.18, 0.25, 0.23);
-  goalMaterial = material(0.93, 0.95, 0.9);
+  turfMaterial = material(0.035, 0.235, 0.075, 0.96);
+  lightTurfMaterial = material(0.055, 0.29, 0.09, 0.96);
+  lineMaterial = material(0.96, 0.98, 0.94, 0.58);
+  standMaterial = material(0.055, 0.085, 0.095, 0.92);
+  standSeatMaterial = material(0.12, 0.19, 0.18, 0.82);
+  goalMaterial = material(0.96, 0.97, 0.94, 0.42);
+  pitchEdgeMaterial = material(0.025, 0.12, 0.055, 0.98);
+  adBoardMaterial = material(0.025, 0.22, 0.17, 0.58);
+  roofDetailMaterial = material(0.075, 0.11, 0.12, 0.86);
+  sockMaterial = material(0.075, 0.09, 0.095, 0.9);
+  netMaterial = material(0.66, 0.75, 0.72, 0.8);
   homeShortsMaterial = material(0.035, 0.09, 0.19);
   awayShortsMaterial = material(0.17, 0.075, 0.035);
   skinMaterial = material(0.72, 0.49, 0.34);
@@ -227,11 +237,16 @@ function buildStadium() {
   const pitch = addShape("plane", null, 0, 0, 0, FIELD.width, 1, FIELD.length, turfMaterial);
   pitch.setPosition(0, 0, 0);
 
-  // Alternate mowing stripes.
-  for (let i = 0; i < 10; i++) {
-    const z = -FIELD.halfL + (i + 0.5) * (FIELD.length / 10);
-    addBox(0, 0.025, z, FIELD.width, 0.025, FIELD.length / 10, i % 2 ? turfMaterial : lightTurfMaterial);
+  // A darker apron and narrower mowing lanes make the pitch read more naturally.
+  addBox(0, -0.045, 0, FIELD.width + 3.2, 0.08, FIELD.length + 3.2, pitchEdgeMaterial);
+  for (let i = 0; i < 14; i++) {
+    const laneLength = FIELD.length / 14;
+    const z = -FIELD.halfL + (i + 0.5) * laneLength;
+    addBox(0, 0.018, z, FIELD.width, 0.018, laneLength, i % 2 ? turfMaterial : lightTurfMaterial);
   }
+  // Subtle technical-area and perimeter markings.
+  addSegment(-FIELD.halfW-1.3, FIELD.halfL+1.2, FIELD.halfW+1.3, FIELD.halfL+1.2, lineMaterial, 0.08);
+  addSegment(-FIELD.halfW-1.3, -FIELD.halfL-1.2, FIELD.halfW+1.3, -FIELD.halfL-1.2, lineMaterial, 0.08);
 
   const left = -FIELD.halfW;
   const right = FIELD.halfW;
@@ -282,6 +297,40 @@ function buildStadium() {
     addBox(3.66, 1.15, z + side * 2.3, 0.08, 2.3, 0.08, goalMaterial);
   });
 
+  // Pitch-side LED-style advertising boards, kept as a small number of meshes.
+  for (const side of [-1, 1]) {
+    for (let i = 0; i < 6; i++) {
+      const z = -43 + i * 17.2;
+      addBox(side * 35.05, 0.82, z, 0.34, 1.42, 15.8, adBoardMaterial);
+      addBox(side * 35.05, 1.57, z, 0.38, 0.055, 15.8, goalMaterial);
+    }
+  }
+  for (const side of [-1, 1]) {
+    for (let i = 0; i < 3; i++) {
+      const x = -23 + i * 23;
+      addBox(x, 0.82, side * 53.65, 20.8, 1.42, 0.34, adBoardMaterial);
+      addBox(x, 1.57, side * 53.65, 20.8, 0.055, 0.38, goalMaterial);
+    }
+  }
+
+  // More defined goal nets: a few thin, low-cost mesh bars behind each goal.
+  [-1, 1].forEach((side) => {
+    const backZ = side * 55.15;
+    for (let i = 0; i <= 4; i++) {
+      const x = -3.55 + i * 1.775;
+      addBox(x, 1.18, backZ, 0.035, 2.25, 0.035, netMaterial);
+    }
+    for (let i = 0; i < 3; i++) {
+      addBox(0, 0.42 + i * 0.76, backZ, 7.1, 0.035, 0.035, netMaterial);
+    }
+  });
+
+  // Stadium fascia and corner lighting details.
+  addBox(-40.5, 7.05, 0, 5.9, 0.18, 119, roofDetailMaterial);
+  addBox(40.5, 7.05, 0, 5.9, 0.18, 119, roofDetailMaterial);
+  addBox(0, 7.05, -59.3, 87, 0.18, 5.2, roofDetailMaterial);
+  addBox(0, 7.05, 59.3, 87, 0.18, 5.2, roofDetailMaterial);
+
   // A few soft floodlight poles to give the arena depth.
   [-1, 1].forEach((side) => {
     [-1, 1].forEach((end) => {
@@ -299,11 +348,15 @@ function makePlayer(team, number, x, z, goalkeeper = false) {
   const shirt = goalkeeper ? (team === 0 ? keeperHomeMaterial : keeperAwayMaterial) : (team === 0 ? homeMaterial : awayMaterial);
   const shorts = team === 0 ? homeShortsMaterial : awayShortsMaterial;
 
-  // Keep the prototype character to four meshes to reduce draw calls on low-power devices.
-  const shirtMesh = addBox(0, 0.98, 0, 0.65, 0.94, 0.38, shirt, root);
-  const shortsMesh = addBox(0, 0.48, 0, 0.59, 0.32, 0.36, shorts, root);
-  addShape("sphere", root, 0, 1.62, 0, 0.39, 0.42, 0.39, skinMaterial);
-  addShape("sphere", root, 0, 1.79, -0.025, 0.4, 0.19, 0.4, hairMaterial);
+  // Compact low-poly footballer silhouette with separate arms and lower legs.
+  const shirtMesh = addBox(0, 1.02, 0, 0.62, 0.86, 0.37, shirt, root);
+  const shortsMesh = addBox(0, 0.52, 0, 0.6, 0.3, 0.37, shorts, root);
+  addShape("sphere", root, 0, 1.68, 0, 0.31, 0.34, 0.31, skinMaterial);
+  addShape("sphere", root, 0, 1.83, -0.025, 0.32, 0.16, 0.32, hairMaterial);
+  addBox(-0.39, 1.02, 0, 0.17, 0.66, 0.2, shirt, root);
+  addBox(0.39, 1.02, 0, 0.17, 0.66, 0.2, shirt, root);
+  addBox(-0.17, 0.2, 0, 0.2, 0.48, 0.23, sockMaterial, root);
+  addBox(0.17, 0.2, 0, 0.2, 0.48, 0.23, sockMaterial, root);
 
   const role = goalkeeper ? "goalkeeper" : (number <= 5 ? "defender" : number <= 9 ? "midfielder" : "forward");
   return {
@@ -2296,6 +2349,8 @@ async function boot() {
     app = new pc.Application(canvas);
     app.setCanvasFillMode(pc.FILLMODE_FILL_WINDOW);
     app.setCanvasResolution(pc.RESOLUTION_AUTO);
+    // Cap device pixel ratio to keep rendering smooth on school Chromebooks.
+    app.graphicsDevice.maxPixelRatio = Math.min(window.devicePixelRatio || 1, 1.35);
     window.addEventListener("resize", () => app.resizeCanvas());
 
     initializeMaterials();
