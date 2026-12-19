@@ -1420,9 +1420,9 @@ function updatePossession(dt) {
     (!player.goalkeeper || isInsidePenaltyArea(player.team, ball.x, ball.z))
   );
   const closest = nearestPlayer(eligible, ball.x, ball.z);
-  if (closest.player && closest.distance < (closest.player.goalkeeper ? 2.0 : 1.45)
-      && ball.y < (closest.player.goalkeeper ? 1.45 : 1.5)
-      && Math.hypot(ball.vx, ball.vz) < 17) {
+  if (closest.player && closest.distance < (closest.player.goalkeeper ? 2.0 : 2.15)
+      && ball.y < (closest.player.goalkeeper ? 1.45 : 1.65)
+      && Math.hypot(ball.vx, ball.vz) < (closest.player.goalkeeper ? 17 : 23)) {
     const notice = closest.player.team === 0
       ? (closest.player === selectedPlayer ? "¡TIENES EL BALÓN!" : "BALÓN RECUPERADO")
       : "";
