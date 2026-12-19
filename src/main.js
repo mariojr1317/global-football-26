@@ -200,6 +200,24 @@ function initializeMaterials() {
   redCardMaterial = material(0.88, 0.035, 0.025);
 }
 
+function loadPitchTexture() {
+  // Lightweight 2K seamless sports-turf image, CC0 source.
+  const grass = new pc.Asset("sports-turf-2k", "texture", {
+    url: "https://cdn.meshy.ai/landing-assets/textures/grass/sports-turf/sports-turf-2k.jpg"
+  }, { mipmaps: true, minFilter: pc.FILTER_LINEAR_MIPMAP_LINEAR, magFilter: pc.FILTER_LINEAR });
+  app.assets.add(grass);
+  grass.once("load", () => {
+    turfMaterial.diffuseMap = grass.resource;
+    turfMaterial.diffuseMapTiling.set(15, 23);
+    turfMaterial.diffuseMapOffset.set(0, 0);
+    turfMaterial.update();
+  });
+  grass.once("error", () => {
+    console.warn("No se pudo cargar la textura del césped; se mantiene el césped procedural.");
+  });
+  app.assets.load(grass);
+}
+
 function addShape(type, parent, x, y, z, sx, sy, sz, mat) {
   const entity = new pc.Entity();
   entity.addComponent("render", { type: type });
@@ -239,11 +257,7 @@ function buildStadium() {
 
   // A darker apron and narrower mowing lanes make the pitch read more naturally.
   addBox(0, -0.045, 0, FIELD.width + 3.2, 0.08, FIELD.length + 3.2, pitchEdgeMaterial);
-  for (let i = 0; i < 14; i++) {
-    const laneLength = FIELD.length / 14;
-    const z = -FIELD.halfL + (i + 0.5) * laneLength;
-    addBox(0, 0.018, z, FIELD.width, 0.018, laneLength, i % 2 ? turfMaterial : lightTurfMaterial);
-  }
+  // The full pitch uses one seamless grass texture; no opaque stripe meshes cover it.
   // Subtle technical-area and perimeter markings.
   addSegment(-FIELD.halfW-1.3, FIELD.halfL+1.2, FIELD.halfW+1.3, FIELD.halfL+1.2, lineMaterial, 0.08);
   addSegment(-FIELD.halfW-1.3, -FIELD.halfL-1.2, FIELD.halfW+1.3, -FIELD.halfL-1.2, lineMaterial, 0.08);
@@ -788,15 +802,16 @@ function buildScene() {
   camera = new pc.Entity("broadcast-camera");
   camera.addComponent("camera", {
     clearColor: new pc.Color(0.36, 0.57, 0.61),
-    fov: 53,
+    fov: 58,
     nearClip: 0.1,
     farClip: 240
   });
   app.root.addChild(camera);
-  camera.setPosition(0, 57, 76);
+  camera.setPosition(0, 102, 126);
   camera.lookAt(0, 0, 0);
   applyCameraView();
 
+  loadPitchTexture();
   buildStadium();
   buildCrowd();
   buildPlayers();
@@ -1417,7 +1432,7 @@ function applyCameraView() {
   else if (cameraView === "tactical") position = [0, 92, 4];
   else if (cameraView === "home-behind") { position = [0, 17, 66]; target = [ball.x * 0.2, 0, ball.z * 0.25 - 8]; }
   else if (cameraView === "away-behind") { position = [0, 17, -66]; target = [ball.x * 0.2, 0, ball.z * 0.25 + 8]; }
-  else position = [0, 57, 76];
+  else position = [0, 102, 126];
   camera.setPosition(position[0], position[1], position[2]);
   camera.lookAt(target[0], target[1], target[2]);
 }
