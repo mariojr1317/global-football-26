@@ -1283,8 +1283,8 @@ function startMatch(homeOverride = null, awayOverride = null, tournamentMatch = 
   applyTeamKits();
   ui.homeScore.textContent = "0";
   ui.awayScore.textContent = "0";
-  ui.state.textContent = tournamentMatch
-    ? (currentTournamentFixture && currentTournamentFixture.stage === "GROUPS"
+  ui.state.textContent = currentTournamentFixture && worldCupState
+    ? (currentTournamentFixture.stage === "GROUPS"
       ? "MUNDIAL 2026 · FASE DE GRUPOS" : "MUNDIAL 2026 · ELIMINACIÓN DIRECTA")
     : "PARTIDO DE EXHIBICIÓN";
   ui.start.classList.add("hidden");
