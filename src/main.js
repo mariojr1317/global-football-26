@@ -209,7 +209,7 @@ function makePlayer(team, number, x, z, goalkeeper = false) {
   addShape("sphere", root, 0, 1.62, 0, 0.39, 0.42, 0.39, skinMaterial);
   addShape("sphere", root, 0, 1.79, -0.025, 0.4, 0.19, 0.4, hairMaterial);
 
-  const role = goalkeeper ? "goalkeeper" : (number <= 4 ? "defender" : number <= 8 ? "midfielder" : "forward");
+  const role = goalkeeper ? "goalkeeper" : (number <= 5 ? "defender" : number <= 9 ? "midfielder" : "forward");
   return {
     root: root,
     shirtMesh: shirtMesh,
@@ -224,7 +224,8 @@ function makePlayer(team, number, x, z, goalkeeper = false) {
     energy: 100,
     goalkeeper: goalkeeper,
     speed: 0,
-    pressureTime: 0
+    pressureTime: 0,
+    challengeCooldown: 0
   };
 }
 
@@ -376,6 +377,47 @@ function movePlayerToward(p, targetX, targetZ, speed, dt) {
   p.root.setEulerAngles(0, Math.atan2(nx, nz) * 180 / Math.PI, 0);
 }
 
+function givePossession(player, announcement = "") {
+  if (!player) return false;
+
+  const previous = possession;
+  if (previous && previous !== player) {
+    previous.challengeCooldown = 1.15;
+    previous.pressureTime = 0;
+
+    // Do not leave the dispossessed player intersecting the new ball carrier.
+    const dx = previous.x - player.x;
+    const dz = previous.z - player.z;
+    const length = Math.hypot(dx, dz);
+    if (length < 1.75) {
+      const nx = length > 0.01 ? dx / length : (previous.team === 0 ? -1 : 1);
+      const nz = length > 0.01 ? dz / length : 0;
+      previous.x = clamp(player.x + nx * 1.85, -FIELD.halfW + 1.2, FIELD.halfW - 1.2);
+      previous.z = clamp(player.z + nz * 1.85, -FIELD.halfL + 1.2, FIELD.halfL - 1.2);
+      previous.root.setPosition(previous.x, 0, previous.z);
+    }
+  }
+
+  possession = player;
+  possessionTime = 0;
+  player.pressureTime = 0;
+  ball.x = player.x;
+  ball.z = player.z + (player.goalkeeper ? -ownGoalSign(player.team) * 0.72 : attackDirection(player.team) * 0.95);
+  ball.y = player.goalkeeper ? 1.25 : 0.38;
+  ball.vx = 0;
+  ball.vy = 0;
+  ball.vz = 0;
+
+  if (announcement) announce(announcement);
+  return true;
+}
+
+function updatePlayerCooldowns(dt) {
+  for (const player of allPlayers()) {
+    player.challengeCooldown = Math.max(0, (player.challengeCooldown || 0) - dt);
+  }
+}
+
 function updateUser(dt) {
   if (!selectedPlayer) return;
   const p = selectedPlayer;
@@ -478,8 +520,18 @@ function updateComputerPlayers(dt) {
         }
       } else if (defending) {
         if (pressers.has(p) && ranked[0] && ranked[0].player === p) {
-          tx = targetX;
-          tz = targetZ;
+          // Approach the carrier from a tackling distance instead of walking
+          // into the same coordinates and stacking both player models.
+          let awayX = p.x - targetX;
+          let awayZ = p.z - targetZ;
+          let awayLength = Math.hypot(awayX, awayZ);
+          if (awayLength < 0.05) {
+            awayX = p.team === 0 ? -1 : 1;
+            awayZ = 0;
+            awayLength = 1;
+          }
+          tx = targetX + (awayX / awayLength) * 1.65;
+          tz = targetZ + (awayZ / awayLength) * 1.65;
           speed = 6.4;
         } else if (pressers.has(p)) {
           // The second presser blocks the nearby passing lane rather than
@@ -530,6 +582,7 @@ function attachBallToPlayer(p, dt) {
 }
 
 function releaseBall(vx, vy, vz, team) {
+  if (possession) possession.challengeCooldown = 0.3;
   possession = null;
   possessionTime = 0;
   ball.vx = vx;
@@ -595,16 +648,12 @@ function switchPlayer() {
 
 function tackle() {
   if (!selectedPlayer) return;
-  if (possession && possession.team !== 0 && distance(selectedPlayer, possession) < 2.6) {
-    possession = selectedPlayer;
-    possessionTime = 0;
-    announce("¡RECUPERACIÓN!");
+  if (possession && possession.team !== selectedPlayer.team && distance(selectedPlayer, possession) < 2.6) {
+    givePossession(selectedPlayer, "¡RECUPERACIÓN!");
     return;
   }
   if (!possession && distance(selectedPlayer, ball) < 2.2 && ball.y < 1.4) {
-    possession = selectedPlayer;
-    possessionTime = 0;
-    announce("¡BALÓN RECUPERADO!");
+    givePossession(selectedPlayer, "¡BALÓN RECUPERADO!");
     return;
   }
   announce("PRESIONANDO");
@@ -639,36 +688,58 @@ function updatePossession(dt) {
       return;
     }
 
-    // A close AI defender can win the ball after sustained pressure. This
-    // prevents attackers from keeping possession while defenders just crowd them.
-    const opposingTeam = teams[carrier.team === 0 ? 1 : 0].filter((player) => !player.goalkeeper);
+    // AI tackles use a short cooldown so two nearby players cannot repeatedly
+    // exchange possession on consecutive frames.
+    const opposingTeam = teams[carrier.team === 0 ? 1 : 0]
+      .filter((player) => !player.goalkeeper && player.challengeCooldown <= 0);
     const nearestDefender = nearestPlayer(opposingTeam, carrier.x, carrier.z);
-    if (nearestDefender.player && nearestDefender.distance < 1.35) {
+    if (nearestDefender.player && nearestDefender.distance < 1.9) {
       carrier.pressureTime = (carrier.pressureTime || 0) + dt;
-      if (carrier.pressureTime > 0.85) {
-        possession = nearestDefender.player;
-        possessionTime = 0;
-        announce("¡EL DEFENSOR RECUPERA EL BALÓN!");
+      if (carrier.pressureTime > 0.95) {
+        givePossession(nearestDefender.player, "¡EL DEFENSOR RECUPERA EL BALÓN!");
         return;
       }
     } else {
       carrier.pressureTime = 0;
     }
 
-    if (possession !== selectedPlayer && possessionTime > 2.1) {
+    // Opponents should not shoot from every open space. They advance or pass
+    // until they reach a realistic shooting lane close to goal.
+    if (carrier.team === 1 && possession !== selectedPlayer && possessionTime > 2.4) {
       const direction = attackDirection(carrier.team);
-      const goalDistance = Math.abs((direction < 0 ? -FIELD.halfL : FIELD.halfL) - carrier.z);
-      if (goalDistance < 29) {
-        releaseBall(clamp(-carrier.x * 0.1, -4, 4), 5.0, direction * 24, carrier.team);
+      const goalZ = direction * FIELD.halfL;
+      const goalDistance = Math.abs(goalZ - carrier.z);
+      const inShootingLane = goalDistance < 17.5 && Math.abs(carrier.x) < 17;
+      const nearestMarker = nearestPlayer(
+        teams[0].filter((player) => !player.goalkeeper),
+        carrier.x,
+        carrier.z
+      );
+
+      if (inShootingLane && nearestMarker.distance > 2.6 && possessionTime > 2.8) {
+        const aimX = clamp(-carrier.x * 0.22, -3.2, 3.2);
+        releaseBall(aimX, 4.2, direction * 22, carrier.team);
         announce("DISPARO DE LA IA");
-      } else if (possessionTime > 3.4) {
+      } else if (possessionTime > 3.8) {
         const mates = teams[carrier.team].filter((other) => other !== carrier && !other.goalkeeper);
-        const target = nearestPlayer(mates, carrier.x + (carrier.x * 0.25), carrier.z + direction * 9).player;
+        let target = null;
+        let bestScore = Infinity;
+        for (const mate of mates) {
+          const forward = (mate.z - carrier.z) * direction;
+          if (forward < 1.5) continue;
+          const d = Math.hypot(mate.x - carrier.x, mate.z - carrier.z);
+          const score = d - Math.min(forward, 12) * 0.25;
+          if (score < bestScore) {
+            bestScore = score;
+            target = mate;
+          }
+        }
         if (target) {
           const dx = target.x - carrier.x;
           const dz = target.z - carrier.z;
           const len = Math.max(1, Math.hypot(dx, dz));
-          releaseBall(dx / len * 15, 0.7, dz / len * 15, carrier.team);
+          releaseBall(dx / len * 14, 0.8, dz / len * 14, carrier.team);
+          announce("PASE DEL RIVAL");
         }
       }
     }
@@ -677,18 +748,17 @@ function updatePossession(dt) {
 
   // Keepers are considered for a catch only when the ball is inside their own box.
   const eligible = allPlayers().filter((player) =>
-    !player.goalkeeper || isInsidePenaltyArea(player.team, ball.x, ball.z)
+    player.challengeCooldown <= 0 &&
+    (!player.goalkeeper || isInsidePenaltyArea(player.team, ball.x, ball.z))
   );
   const closest = nearestPlayer(eligible, ball.x, ball.z);
-  if (closest.player && closest.distance < (closest.player.goalkeeper ? 2.0 : 1.65)
+  if (closest.player && closest.distance < (closest.player.goalkeeper ? 2.0 : 1.45)
       && ball.y < (closest.player.goalkeeper ? 1.45 : 1.5)
       && Math.hypot(ball.vx, ball.vz) < 17) {
-    possession = closest.player;
-    possessionTime = 0;
-    lastTouchTeam = possession.team;
-    if (possession.team === 0) {
-      announce(possession === selectedPlayer ? "¡TIENES EL BALÓN!" : "BALÓN RECUPERADO");
-    }
+    const notice = closest.player.team === 0
+      ? (closest.player === selectedPlayer ? "¡TIENES EL BALÓN!" : "BALÓN RECUPERADO")
+      : "";
+    givePossession(closest.player, notice);
   }
 }
 
@@ -735,6 +805,10 @@ function updateBallPhysics(dt) {
 function resetBallToCenter() {
   possession = null;
   possessionTime = 0;
+  for (const player of allPlayers()) {
+    player.challengeCooldown = 0;
+    player.pressureTime = 0;
+  }
   ball.x = 0;
   ball.y = 0.38;
   ball.z = 0;
@@ -864,6 +938,7 @@ function updateGame(dt) {
     return;
   }
 
+  updatePlayerCooldowns(dt);
   updateUser(dt);
   updateComputerPlayers(dt);
   updatePossession(dt);
