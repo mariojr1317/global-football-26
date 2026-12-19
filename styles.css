@@ -207,3 +207,24 @@ h2 { font-size: 43px; }
 
 .camera-picker{display:inline-flex;align-items:center;gap:5px;margin-left:8px;color:#c2d2c7;font-size:8px;font-weight:900;letter-spacing:.08em;pointer-events:auto}.camera-picker select,.duration-choice select{padding:6px 8px;border:1px solid rgba(255,255,255,.2);border-radius:6px;background:#10251b;color:white;font-size:9px;font-weight:700}.duration-choice{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 0 15px;padding:10px 12px;border:1px solid rgba(255,255,255,.12);border-radius:7px;color:#a7b9ae;font-size:9px;font-weight:900;letter-spacing:.1em}.duration-choice select{min-width:130px;padding:9px}
 @media(max-width:900px){.camera-picker{display:none}}
+
+
+/* Match discipline panel and referee/crowd presentation. */
+.discipline-summary {
+  position:absolute; z-index:3; top:121px; left:22px; display:flex; gap:8px;
+  padding:7px 10px; border:1px solid rgba(255,255,255,.15); border-radius:7px;
+  background:rgba(4,15,12,.76); box-shadow:0 5px 16px rgba(0,0,0,.18);
+  color:#dce7df; font-size:8px; font-weight:800; letter-spacing:.06em;
+}
+.discipline-summary > div { display:flex; flex-direction:column; gap:4px; min-width:70px; }
+.discipline-summary b { color:#91a69a; font-size:7px; letter-spacing:.13em; }
+.discipline-summary span { white-space:nowrap; font-size:10px; }
+@media(max-width:900px) {
+  .discipline-summary { top:153px; left:12px; gap:6px; padding:6px 8px; }
+  .discipline-summary > div { min-width:63px; }
+  .discipline-summary span { font-size:9px; }
+}
+@media(max-width:520px) {
+  .discipline-summary { top:146px; max-width:calc(100% - 24px); }
+  .discipline-summary > div { min-width:58px; }
+}
